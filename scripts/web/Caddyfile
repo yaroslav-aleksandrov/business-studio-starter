@@ -1,0 +1,44 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$STUDIO_HOST} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+	route {
+		header {
+			Strict-Transport-Security "max-age=300"
+			Referrer-Policy no-referrer
+			-Server
+		}
+		@cross {
+			header Origin *
+			not header Origin https://{$STUDIO_HOST}
+		}
+		respond @cross 403
+		@form path /__studio/login /__studio/logout
+		handle @form {
+			reverse_proxy 127.0.0.1:3002 {
+				header_up X-Real-IP {remote_host}
+				header_up -Authorization
+			}
+		}
+		@private path /__studio/* /api/auth/register /api/auth/register/
+		respond @private 404
+		handle {
+			forward_auth 127.0.0.1:3002 {
+				uri /__studio/check
+				header_up -Authorization
+			}
+			reverse_proxy 127.0.0.1:3001
+		}
+	}
+}
