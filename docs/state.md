@@ -137,6 +137,14 @@
 - Запрос Apply changes в текущей Default-сессии не доказывает, что каждое изменение файла требует одобрения. Причина конкретного запроса пока не установлена. Для продолжения пилота сначала проверить/одобрить конкретное изменение, затем выбрать Auto для следующих действий или следующего turn; документация HAPI разрешает смену режима во время сессии. Эффективная песочница и автономное выполнение ещё не приняты.
 - Источники: https://github.com/tiann/hapi/blob/v0.37.3/cli/src/codex/utils/permissionModeConfig.ts ; https://github.com/tiann/hapi/blob/v0.37.3/cli/src/codex/shared/launch.ts ; https://github.com/tiann/hapi/blob/v0.37.3/docs/guide/peer-sessions.md ; https://hapi.run/docs/guide/codex-shared-sessions ; https://hapi.run/docs/guide/agents ; https://learn.chatgpt.com/docs/sandboxing/auto-review ; https://learn.chatgpt.com/docs/sandboxing?surface=cli
 
+## Блокер песочницы Codex на Ubuntu 24.04
+
+- Скриншот оператора подтверждает переключение текущей сессии на Auto. Агент сообщил о создании файлов проекта и о невозможности запуска тестов: bwrap: Operation not permitted до старта Python. Ошибка записана агентом в docs/STATE.md тестового проекта; сами файлы и тесты независимо не проверены.
+- Официальная документация OpenAI описывает дополнительную настройку Ubuntu 24.04: установить apparmor-profiles и apparmor-utils, при отсутствии конфликтующего профиля скопировать поставляемый Ubuntu bwrap-userns-restrict из /usr/share/apparmor/extra-profiles в /etc/apparmor.d и загрузить apparmor_parser -r. Не отключать AppArmor или глобальное ограничение user namespaces, не использовать Yolo.
+- Системный bwrap 0.9.0 уже установлен, но предыдущий runtime-этап проверял только версию, не реальное выполнение песочницы. Вероятная причина — ограничения AppArmor на user namespaces; требуется подтверждение по текущим профилям и журналу ядра. Не перезаписывать имеющиеся профили без проверки конфликта.
+- После диагностики включить документированное исправление и минимальный smoke test sandbox в установщик. До исправления не принимать автоматические тесты проекта и автономное выполнение. Серверная конфигурация не изменялась.
+- Источники: https://learn.chatgpt.com/docs/sandboxing#prerequisites ; https://documentation.ubuntu.com/release-notes/24.04/ ; https://github.com/openai/codex/issues/38715
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
