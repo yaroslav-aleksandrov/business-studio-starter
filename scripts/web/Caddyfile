@@ -16,7 +16,8 @@ https://{$STUDIO_HOST} {
 	route {
 		header {
 			Strict-Transport-Security "max-age=300"
-			Referrer-Policy no-referrer
+			# Preserve the Origin of a same-origin HTML form POST without leaking a referrer cross-site.
+			Referrer-Policy same-origin
 			-Server
 		}
 		@cross {
