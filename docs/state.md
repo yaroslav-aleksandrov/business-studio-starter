@@ -73,7 +73,9 @@
 
 - Оператор запустил --hapi-local-apply. Codex login status успешен, токен HAPI создан/проверен без вывода.
 - Установщик остановился на проверке FragmentPath: Unexpected effective unit: hapi-hub.service. До команд enable --now Hub и Runner выполнение не дошло. Файлы unit и linger уже подготовлены согласно последовательности скрипта.
-- Фактический путь загруженного unit и причина расхождения пока неизвестны. Требуется read-only диагностика LoadState, FragmentPath, UnitPath и прав доступа к /etc/systemd/user. Не удалять настройки HAPI, не менять токен и не отключать проверку.
+- Диагностика оператора: linger=yes, user manager активен, оба unit загружены и не запущены; FragmentPath=/etc/xdg/systemd/user/hapi-{hub,runner}.service. Этот каталог имеет приоритет над /etc/systemd/user согласно UnitPath и документации systemd.unit. Возможный алиас каталога пока не подтверждён.
+- Исправление 4c9c2a64a49fd0f66ccd6d982e7327b92504eb92: проверка идентичности файла через Bash -ef (device/inode), вместо сравнения строк путей; проверяются LoadState и отсутствие незапланированных drop-in. Если XDG-путь ведёт к другому файлу, установка по-прежнему останавливается. Отключён pager в вызовах systemctl --user. Токен, unit-файлы и системные пути не изменяются этим исправлением. Повторный запуск ещё не проверен.
+- Источник: https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html
 
 ## Не проверено / следующие действия
 
