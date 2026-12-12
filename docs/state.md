@@ -129,6 +129,14 @@
 - Default может потребовать вмешательства пользователя даже при изменении файлов проекта. Это потенциально препятствует автономной работе. После проверки обычного одобрения оценить штатный Auto с сохранением sandbox и без Yolo; фактическое поведение режимов и границы доступа проверить отдельно.
 - Отключение клиента на этапе ожидания разрешения не проверяет автономное выполнение: задача закономерно ждёт решения владельца. Тест проводить после согласования необходимых разрешений, когда агент выполняет задачу.
 
+## Режимы Codex: проверка документации и исходников версии HAPI 0.37.3
+
+- Проверены точные реализации cli/src/codex/utils/permissionModeConfig.ts и cli/src/codex/shared/launch.ts на теге v0.37.3: Default = workspace-write/on-request/user; Auto (autoReview) = workspace-write/on-request/auto_review; Read Only = read-only/never; Yolo = danger-full-access/never.
+- Auto сохраняет песочницу, но отдельный reviewer Codex оценивает подходящие запросы на расширение разрешений; одобренное действие может выходить за обычные границы sandbox. Это не детерминированная гарантия безопасности и не замена OS-изоляции. Запросы уточнений пользователя и неодобренные действия могут остановить автономную работу.
+- Рекомендация для пилота и будущего штатного значения по умолчанию: Codex + Auto (autoReview); Default — ручной контроль, Read Only — анализ, Yolo не использовать как default. Штатные общие defaults для New Session и peer spawn описаны в docs/guide/peer-sessions.md (Settings → General → Agents); изменение пока не применялось. Не повторять сравнительное тестирование всех режимов.
+- Запрос Apply changes в текущей Default-сессии не доказывает, что каждое изменение файла требует одобрения. Причина конкретного запроса пока не установлена. Для продолжения пилота сначала проверить/одобрить конкретное изменение, затем выбрать Auto для следующих действий или следующего turn; документация HAPI разрешает смену режима во время сессии. Эффективная песочница и автономное выполнение ещё не приняты.
+- Источники: https://github.com/tiann/hapi/blob/v0.37.3/cli/src/codex/utils/permissionModeConfig.ts ; https://github.com/tiann/hapi/blob/v0.37.3/cli/src/codex/shared/launch.ts ; https://github.com/tiann/hapi/blob/v0.37.3/docs/guide/peer-sessions.md ; https://hapi.run/docs/guide/codex-shared-sessions ; https://hapi.run/docs/guide/agents ; https://learn.chatgpt.com/docs/sandboxing/auto-review ; https://learn.chatgpt.com/docs/sandboxing?surface=cli
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
