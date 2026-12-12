@@ -1,0 +1,32 @@
+# Loopback-only test with a local CA; not for deployment.
+{
+ admin off
+ auto_https disable_redirects
+ skip_install_trust
+}
+https://127.0.0.1:3444 {
+ bind 127.0.0.1
+ tls internal
+ header Referrer-Policy same-origin
+ route {
+  @blocked path /api/auth/register /api/auth/register/ /__studio/*
+  respond @blocked 404
+  @public_auth path /api/auth/status /api/auth/login
+  handle @public_auth {
+   reverse_proxy 127.0.0.1:4102 {
+    header_up X-Real-IP {remote_host}
+   }
+  }
+  @public_files path / /assets/* /manifest.json /favicon.svg /favicon.png /logo.svg /logo-32.png /logo-64.png /icons/*
+  handle @public_files {
+   root * {$STUDIO_DIST}
+   file_server
+  }
+  handle {
+   forward_auth 127.0.0.1:4102 {
+    uri /__studio/check
+   }
+   reverse_proxy 127.0.0.1:4101
+  }
+ }
+}

@@ -1,11 +1,21 @@
-# Protected browser access on a fresh Business Studio VPS
+# HTTPS, службы и границы эксплуатационной схемы
 
-After completing CloudCLI's initial account setup over the SSH tunnel, keep the tunnel open and run as root from a local VPS console:
+**Этот документ описывает пилот, а не процедуру обновления работающего VPS.** Сценарий ниже рассчитан на выделенную Ubuntu 24.04 с незанятыми 80/443/3002, рабочим SSH на 22 и CloudCLI на `127.0.0.1:3001`. На сервере с чужими службами новый входящий фильтр может их заблокировать.
 
-    bash scripts/web.sh PUBLIC_IPV4
+## Установка и маршрутизация
 
-Use the actual IPv4 assigned to the VPS. Set a new, distinct Studio access password at the hidden prompts. Caddy uses Let's Encrypt's shortlived profile and HTTP-01 (public TCP 80 is required). The installer checks for a trusted certificate and an unauthenticated redirect before persisting the new units. It is intentionally not an upgrader and does not replace existing managed files. Run it on a dedicated host; its own ingress chain permits inbound TCP 22, 80 and 443, established connections, ICMP and DHCP, and blocks other unsolicited inbound traffic.
+1. `setup.sh` устанавливает базу, не запускает веб-службу.
+2. `scripts/local-test.sh` устанавливает локальный юнит/защиту и запускает CloudCLI. Владелец создаёт первого пользователя через проверенный SSH-туннель. Для пилота оператор пользовался отдельным локальным Windows-запускателем, привязанным к ключу хоста; не распространять его как общий шаблон без замены привязки.
+3. `bash scripts/web.sh PUBLIC_IPV4` (от root с интерактивного терминала) проверяет IPv4, локальный статус регистрации, занятые порты и настройки среды. Владелец задаёт отдельный пароль Studio в скрытом вводе. Скрипт проверяет контрольную сумму Caddy, валидирует конфигурацию, запускает правила и службы и проверяет доверенный HTTPS и анонимный redirect. При ошибке откатывает свой новый веб-слой, не меняя SSH и локальный CloudCLI.
 
-The public address shows the Studio password gate, then CloudCLI's own sign-in. CloudCLI and the gate bind to loopback; Caddy retains application Authorization headers after the outer gate succeeds. The existing SSH tunnel is unaffected. The access cookie lasts eight hours. For a shared browser, clear the site data or close the private window when finished.
+Актуальные определения systemd и nftables находятся **внутри** [scripts/web.sh](../scripts/web.sh) и [scripts/local-test.sh](../scripts/local-test.sh). Прокси — [Caddyfile](../scripts/web/Caddyfile). Реализация входа — [gateway.mjs](../scripts/web/gateway.mjs). Закрытый файл с данными проверки пароля и подписи монтируется в шлюз через `LoadCredential`; содержимое не сохраняется в Git. TLS-ключи хранятся в каталоге состояния Caddy, не в репозитории.
 
-To deliberately take public access offline without stopping CloudCLI or closing SSH, stop and disable studio-caddy.service. The separate Studio firewall can be left running. If TLS or the preflight checks fail, do not disable certificate verification; continue using the SSH tunnel and inspect the reported error. A restart of the VPS is not needed to install the front end.
+Шлюз использует scrypt с солью и подписанную cookie на восемь часов: Secure, HttpOnly, SameSite=Lax. Это не двухфакторная аутентификация. Код ограничивает попытки на один IP и параллельность проверок пароля; счётчики находятся в памяти процесса. Caddy отделяет форму входа и запрос проверки сессии от CloudCLI, сохраняет нативный Bearer при проксировании к приложению и блокирует публичный маршрут первичной регистрации. Действующий `Referrer-Policy: same-origin` не передаёт referrer на чужой origin и сохраняет нормальный same-origin POST формы.
+
+## Эксплуатация и известные границы
+
+- Если сертификат не проходит проверку, не отключать TLS-валидацию и не отправлять пароли по HTTP. Установщик должен использовать реальный IPv4 в самопроверке: клиенты на IP обычно не отправляют SNI, и принудительный перевод на loopback может помешать подбору сертификата.
+- Для аварийного закрытия внешнего веб-входа на **проверенном конкретном сервере** оператор может остановить и отключить `studio-caddy.service`; работающий CloudCLI остаётся доступен по SSH-туннелю. Не отключать весь сетевой фильтр и не перезапускать VPS без независимого маршрута доступа. Ничего из этого не запускалось в рамках снимка аудита.
+- Ротация внешнего пароля: [scripts/reset-studio-password.sh](../scripts/reset-studio-password.sh). Он меняет только данные шлюза, перезапускает шлюз, проверяет новый пароль локальным запросом и пытается восстановить прежние данные при ошибке. Ротация аннулирует действующие outer-cookie; пароль и учётная запись CloudCLI не изменяются. Живой результат ротации пока не подтверждён.
+- Публичный HTTPS возможен без домена, но сертификат shortlived. Первое продление не проверено. Тестировать обслуживание после перезапуска и обновления версий отдельно.
+- Аудит рисков: браузерный терминал даёт возможности процесса приложения; проверять эффективные права `developer`, ограничения доступа агента, безопасность WebSocket и протоколирование. Не считать текущий шлюз полноценным IdP, MFA или средством от распределённого перебора.
