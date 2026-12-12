@@ -175,16 +175,21 @@ done
 [[ $local_auth == 1 ]] || die 'Session gate did not start or did not deny anonymous access.'
 systemctl start studio-caddy.service
 # Do not leave a public listener running if certificate validation or access control fails.
+# IP-literal clients usually omit SNI. Use the actual IP, not a loopback
+# address override, so Caddy can select the certificate by socket address.
 verified=0
 for _ in $(seq 1 30); do
   code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 --noproxy '*' \
-    --resolve "$ip:443:127.0.0.1" "https://$ip/" 2>/dev/null) || code=000
+    "https://$ip/" 2>/dev/null) || code=000
   if [[ $code == 303 ]]; then
     verified=1; break
   fi
   sleep 2
 done
-[[ $verified == 1 ]] || die 'Trusted HTTPS or anonymous-access verification failed.'
+if [[ $verified != 1 ]]; then
+  curl -sS -o /dev/null -w 'Verification status: %{http_code}\n' --max-time 5 --noproxy '*' "https://$ip/" >&2 || true
+  die 'Trusted HTTPS or anonymous-access verification failed.'
+fi
 systemctl enable studio-firewall.service studio-auth.service studio-caddy.service
 printf 'Verified locally with public trust and anonymous access blocked: https://%s/\n' "$ip"
 printf '%s\n' 'Check from an external browser before relying on this address. Keep the SSH tunnel as a fallback.'
