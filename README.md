@@ -59,6 +59,20 @@ bash setup.sh --hapi-local-apply
 
 Источники: https://hapi.run/docs/guide/deployment ; https://hapi.run/docs/guide/configuration ; https://hapi.run/docs/guide/cli-reference ; https://hapi.run/docs/api/client-contract/auth ; https://hapi.run/docs/api/client-contract/rest
 
+## Публичный HTTPS по IPv4
+
+После локальной проверки Hub и Runner, до начала рабочих задач:
+
+```bash
+bash setup.sh --https-apply
+```
+
+Укажите публичный IPv4, назначенный интерфейсу сервера. Caddy 2.11.9 устанавливается из подписанного официального stable APT-репозитория с проверкой fingerprint ключа. Используются штатная служба Caddy, явный ACME issuer Let's Encrypt (профиль shortlived, HTTP-01), default_sni для IP, автоматический HTTP→HTTPS redirect и reverse_proxy на 127.0.0.1:3006. Домен для начальной установки не обязателен. UFW разрешает 80/443 TCP; порт Hub остаётся закрытым снаружи. Штатные publicUrl и corsOrigins HAPI настраиваются в settings.json с сохранением остальных данных; при изменении перезапускаются локальные службы. Не выполнять этот этап при активных задачах. Скрипт не заменяет неизвестный Caddyfile или существующий внешний URL; переход на домен требует отдельной процедуры. Первоначальный Caddyfile сохраняется в /var/lib/business-studio/Caddyfile.original. Веб-доступ — через родную форму токена HAPI, без Basic Auth и внешнего relay. Токен владелец получает через SSH лично, не публикует его и не вставляет в URL.
+
+Проверки на VPS: доверенная TLS-цепочка и IP SAN, issuer Let's Encrypt, срок сертификата, редирект HTTP, отказ API без авторизации, авторизованный API машин. Не использовать curl -k. При отсутствии сертификата Caddy и правила 80/443 остаются для ACME; диагностика через локальный журнал Caddy без публикации секретов. Автообновление сертификата, внешняя доступность, работа WebSocket/SSE и UI проверяются отдельно. Этап не является полной транзакцией; перед повтором при сбое проверить, что оба локальных сервиса HAPI активны.
+
+Источники: https://caddyserver.com/docs/install ; https://github.com/caddyserver/caddy/releases/tag/v2.11.9 ; https://cloudsmith.io/~caddy/repos/stable/pub-keys/ ; https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability ; https://caddyserver.com/docs/caddyfile/directives/tls ; https://hapi.run/docs/guide/deployment ; https://hapi.run/docs/guide/configuration
+
 **Не запускайте старые web.sh и scripts/local-test.sh**: они относятся к CloudCLI.
 
 ## Документация
