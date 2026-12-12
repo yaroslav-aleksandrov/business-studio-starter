@@ -4,9 +4,9 @@ set +x
 set -Eeuo pipefail
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $EUID == 0 && $# == 1 ]] || die 'Запустите от root с --login или --status.'
+[[ $EUID == 0 && $# == 1 ]] || die 'Запустите от root с --login, --status или --rotate.'
 case "$1" in
-  --login) [[ -t 0 && -t 1 ]] || die 'Нужен интерактивный SSH-терминал.' ;;
+  --login|--rotate) [[ -t 0 && -t 1 ]] || die 'Нужен интерактивный SSH-терминал.' ;;
   --status) ;;
   *) die 'Неизвестный режим.' ;;
 esac
@@ -14,7 +14,7 @@ esac
 [[ -x /usr/bin/gh ]] || die 'Сначала установите GitHub CLI.'
 cd /
 args=()
-[[ $1 != --login ]] || args=(--pty)
+[[ $1 == --status ]] || args=(--pty)
 exec runuser "${args[@]}" -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer PATH=/usr/bin:/bin LANG=C.UTF-8 TERM="${TERM:-dumb}" /bin/bash --noprofile --norc -c '
 set +x
 set -Eeuo pipefail
@@ -34,7 +34,7 @@ check_login() {
 case "$1" in
   --login)
     [[ -t 0 ]] || die "Нужен интерактивный терминал."
-    [[ ! -e $file && ! -L $file ]] || die "Файл токена уже существует. Не перезаписываем; используйте --github-status."
+    [[ ! -e $file && ! -L $file ]] || die "Файл токена уже существует. Не перезаписываем; используйте --github-status или --github-rotate."
     printf "Имя личного аккаунта GitHub: "
     IFS= read -r expected
     [[ $expected =~ ^[[:alnum:]-]+$ ]] || die "Некорректное имя аккаунта."
@@ -49,6 +49,44 @@ case "$1" in
     # noclobber prevents overwriting an existing token.
     (set -o noclobber; printf "%s\n" "$token" > "$file")
     check_file
+    ;;
+  --rotate)
+    check_file
+    [[ -t 0 ]] || die "Нужен интерактивный терминал."
+    # Serialise rotations; the credential file itself is replaced atomically.
+    exec 9>"$dir/.github-rotate.lock"
+    flock -n 9 || die "Другая замена токена уже выполняется."
+    IFS= read -r old_token < "$file"
+    old_login=$(GH_TOKEN="$old_token" GH_PROMPT_DISABLED=1 /usr/bin/gh api --hostname github.com user --jq .login 2>/dev/null) || old_login=""
+    printf "Имя личного аккаунта GitHub: "
+    IFS= read -r expected
+    [[ $expected =~ ^[[:alnum:]-]+$ ]] || die "Некорректное имя аккаунта."
+    if [[ -n $old_login && ${old_login,,} != "${expected,,}" ]]; then
+      die "Имя не совпадает с текущим аккаунтом."
+    fi
+    printf "Имя существующего приватного репозитория для проверки (Enter, если проектов ещё нет): "
+    IFS= read -r repo
+    [[ -z $repo || ( $repo =~ ^[[:alnum:]_.-]+$ && $repo != . && $repo != .. ) ]] || die "Некорректное имя репозитория."
+    printf "Вставьте НОВЫЙ fine-grained PAT (ввод скрыт) и нажмите Enter: "
+    IFS= read -rs token
+    printf "\n"
+    [[ $token != "$old_token" ]] || die "Введён прежний токен. Ничего не изменено."
+    check_login
+    [[ ${login,,} == "${expected,,}" ]] || die "Новый токен принадлежит другому аккаунту; не сохранён."
+    if [[ -n $repo ]]; then
+      info=$(GH_TOKEN="$token" GH_PROMPT_DISABLED=1 /usr/bin/gh api --hostname github.com "repos/$expected/$repo" --jq "[.private,.permissions.push] | @tsv" 2>/dev/null) || die "Новый токен не подтвердил доступ к проекту; не сохранён."
+      [[ $info == "$(printf "true\ttrue")" ]] || die "Не подтверждены приватность и доступ push; не сохранён."
+      GH_TOKEN="$token" GH_PROMPT_DISABLED=1 /usr/bin/gh api --hostname github.com "repos/$expected/$repo/commits?per_page=1" --jq ".[0].sha" >/dev/null 2>&1 || die "Нет доступа к истории проекта; не сохранён."
+    fi
+    tmp=$(mktemp "$dir/.github-token.XXXXXXXX")
+    trap "rm -f -- \"\$tmp\"" EXIT
+    printf "%s\n" "$token" > "$tmp"
+    [[ $(stat -c "%u:%a" "$tmp") == "$(id -u):600" ]] || die "Некорректные права временного файла."
+    mv -T -- "$tmp" "$file"
+    trap - EXIT
+    unset old_token
+    check_file
+    echo "Новый токен установлен. Старый токен на GitHub пока не отозван."
     ;;
   --status)
     check_file
