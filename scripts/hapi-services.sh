@@ -33,7 +33,13 @@ d.chmod(0o700)
 p = d / "settings.json"
 if not p.exists() and not p.is_symlink():
     with p.open("x", encoding="utf-8") as f:
-        json.dump({"cliApiToken": secrets.token_urlsafe(32)}, f)
+        json.dump({
+            "cliApiToken": secrets.token_urlsafe(32),
+            "peerSpawnDefaults": {"agent": "codex", "permissionMode": "autoReview"},
+            "sessionSummaryContract": True,
+            "sessionSummaryInChat": False,
+            "translateInputByDefault": False,
+        }, f)
         f.write("\n")
 if p.is_symlink() or not p.is_file() or p.stat().st_uid != os.getuid():
     raise SystemExit("Unexpected HAPI settings file")
