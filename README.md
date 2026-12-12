@@ -85,6 +85,18 @@ bash setup.sh --https-apply
 
 Источники: https://caddyserver.com/docs/install ; https://github.com/caddyserver/caddy/releases/tag/v2.11.9 ; https://cloudsmith.io/~caddy/repos/stable/pub-keys/ ; https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability ; https://caddyserver.com/docs/caddyfile/directives/tls ; https://hapi.run/docs/guide/deployment ; https://hapi.run/docs/guide/configuration
 
+## Git и удалённые копии проектов
+
+После подготовки developer:
+
+```bash
+bash setup.sh --github-apply
+```
+
+Устанавливается официальный GitHub CLI 2.107.0 из подписанного APT-репозитория cli.github.com, с проверкой нового fingerprint (ротация ключа в 2026 году). Старый пакет Ubuntu 24.04 gh 2.45.x не используем: upstream предупреждает о несовместимости с изменившимися API. Точная доступность версии проверяется на VPS. Команда не выполняет вход, не меняет настройки Git и не создаёт репозитории.
+
+Правила хранения и план авторизации: [Git и удалённые репозитории](docs/git-projects.md). Не выполнять обычный gh auth login от developer до выбора ограниченной схемы доступа. Не передавать токены в чат, Git, URL или параметры команд.
+
 **Не запускайте старые web.sh и scripts/local-test.sh**: они относятся к CloudCLI.
 
 ## Документация
