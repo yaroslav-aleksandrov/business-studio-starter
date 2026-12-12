@@ -10,8 +10,9 @@ case "${1:---system-check}" in
   --runtime-apply) exec bash "$base/scripts/runtime.sh" ;;
   --codex-login) exec bash "$base/scripts/codex-auth.sh" --login ;;
   --codex-status) exec bash "$base/scripts/codex-auth.sh" --status ;;
+  --hapi-local-apply) exec bash "$base/scripts/hapi-services.sh" ;;
   -h|--help)
-    printf '%s\n' 'Business Studio / HAPI (разработка, не готово к эксплуатации)' '  --system-check  Диагностика без изменений (по умолчанию)' '  --system-apply  Обновление Ubuntu без автоматической перезагрузки' '  --security-check  Диагностика SSH, UFW и пользователя' '  --security-apply-key-verified  Защита после подтверждения независимого SSH-входа по ключу и наличия консоли провайдера' '  --runtime-apply  Установка фиксированных версий Node.js, Codex и HAPI без запуска служб' '  --codex-login  Вход владельца через штатный device code Codex' '  --codex-status  Проверка статуса входа developer' 'Настройка служб HAPI и HTTPS пока не реализована.'
+    printf '%s\n' 'Business Studio / HAPI (разработка, не готово к эксплуатации)' '  --system-check  Диагностика без изменений (по умолчанию)' '  --system-apply  Обновление Ubuntu без автоматической перезагрузки' '  --security-check  Диагностика SSH, UFW и пользователя' '  --security-apply-key-verified  Защита после подтверждения независимого SSH-входа по ключу и наличия консоли провайдера' '  --runtime-apply  Установка фиксированных версий Node.js, Codex и HAPI без запуска служб' '  --codex-login  Вход владельца через штатный device code Codex' '  --codex-status  Проверка статуса входа developer' '  --hapi-local-apply  Настройка локальных служб HAPI Hub и Runner' 'Настройка публичного HTTPS пока не реализована.'
     ;;
   *) echo 'Неизвестный режим. Используйте --help.' >&2; exit 1 ;;
 esac
