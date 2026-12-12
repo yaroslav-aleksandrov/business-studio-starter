@@ -69,6 +69,12 @@
 - Скрипт ещё не испытан на VPS; работа HAPI, публичный HTTPS, отсутствие утечки секретов в логах самого HAPI, песочница и сохранение задач при отключении клиента пока не проверены. Workspace-root не является OS sandbox.
 - Документация сверена: https://hapi.run/docs/guide/deployment ; https://hapi.run/docs/guide/configuration ; https://hapi.run/docs/guide/cli-reference ; https://hapi.run/docs/api/client-contract/auth ; https://hapi.run/docs/api/client-contract/rest
 
+## Первый запуск локальных служб HAPI
+
+- Оператор запустил --hapi-local-apply. Codex login status успешен, токен HAPI создан/проверен без вывода.
+- Установщик остановился на проверке FragmentPath: Unexpected effective unit: hapi-hub.service. До команд enable --now Hub и Runner выполнение не дошло. Файлы unit и linger уже подготовлены согласно последовательности скрипта.
+- Фактический путь загруженного unit и причина расхождения пока неизвестны. Требуется read-only диагностика LoadState, FragmentPath, UnitPath и прав доступа к /etc/systemd/user. Не удалять настройки HAPI, не менять токен и не отключать проверку.
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
