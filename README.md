@@ -144,5 +144,6 @@ bash setup.sh --github-connect
 
 - [Архитектура и требования](docs/architecture.md)
 - [Текущее состояние](docs/state.md)
+- [Этап 0: SSH-доступ с Windows и macOS](docs/ssh-bootstrap.md)
 - [Единая установка](docs/install-guide.md)
 - [История испытаний старого прототипа](docs/test-results.md)
