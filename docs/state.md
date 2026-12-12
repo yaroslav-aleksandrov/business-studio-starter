@@ -145,6 +145,15 @@
 - После диагностики включить документированное исправление и минимальный smoke test sandbox в установщик. До исправления не принимать автоматические тесты проекта и автономное выполнение. Серверная конфигурация не изменялась.
 - Источники: https://learn.chatgpt.com/docs/sandboxing#prerequisites ; https://documentation.ubuntu.com/release-notes/24.04/ ; https://github.com/openai/codex/issues/38715
 
+## Диагностика и исправление AppArmor
+
+- Диагностика оператора подтвердила активный AppArmor, kernel.apparmor_restrict_unprivileged_userns=1, kernel.unprivileged_userns_clone=1, ненулевой user.max_user_namespaces. Пакеты apparmor-profiles и apparmor-utils отсутствуют; специальный профиль bwrap не обнаружен.
+- Журнал ядра показывает переход bwrap в unprivileged_userns и DENIED для setpcap/net_admin. Это подтверждает причину блокировки, описанную в официальной документации Ubuntu и OpenAI.
+- Добавлен scripts/sandbox.sh, отдельный режим --sandbox-apply и вызов из runtime для будущих установок. Штатный профиль Ubuntu загружается без изменения глобального sysctl и без перезапуска HAPI. Не перезаписывать отличающийся профиль; при признаках конфликта остановиться.
+- Smoke test использует синтаксис именно Codex 0.177.3, подтверждённый тестом sandbox_parses_permission_profile в исходнике codex-rs/cli/src/main.rs: codex sandbox --permission-profile :workspace -- /usr/bin/python3 -c ... от developer. Это проверка запуска, не полный тест границ доступа или настроек HAPI.
+- Исправление ещё не применено на VPS; повторный запуск тестов из мобильной сессии необходим. Не использовать Yolo или глобальное отключение AppArmor.
+- Источники: https://learn.chatgpt.com/docs/sandboxing#prerequisites ; https://documentation.ubuntu.com/release-notes/24.04/ ; https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/cli/src/main.rs
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
