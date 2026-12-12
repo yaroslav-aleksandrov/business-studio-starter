@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage 3: install pinned runtime and agent packages; no service or login yet.
 set -Eeuo pipefail
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 umask 077
 export LC_ALL=C
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -85,4 +86,5 @@ cv=$(as_developer codex --version)
 hv=$(as_developer hapi --version)
 printf '%s\n%s\n' "$cv" "$hv"
 [[ $cv == *"$codex_version"* && $hv == *"$hapi_version"* ]] || die 'Версия запущенного CLI отличается от ожидаемой.'
+bash "$script_dir/sandbox.sh"
 printf '\n%s\n' 'Среда установлена. Службы HAPI не запущены, порты не открыты, вход в Codex ещё предстоит.'
