@@ -15,7 +15,7 @@ as_dev() {
   runuser -u developer -- env -i HOME="$home" USER=developer LOGNAME=developer SHELL=/bin/bash LANG=C.UTF-8 PATH="$runtime_path" "$@"
 }
 usctl() {
-  as_dev env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" systemctl --user "$@"
+  as_dev env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" systemctl --user --no-pager "$@"
 }
 cd /
 as_dev codex login status
@@ -104,7 +104,16 @@ loginctl enable-linger developer
 systemctl start "user@$uid.service"
 usctl daemon-reload
 for unit in hapi-hub.service hapi-runner.service; do
-  [[ $(usctl show -p FragmentPath --value "$unit") == "/etc/systemd/user/$unit" ]] || die "Unexpected effective unit: $unit"
+  expected="/etc/systemd/user/$unit"
+  actual=$(usctl show --no-pager -p FragmentPath --value "$unit")
+  load_state=$(usctl show --no-pager -p LoadState --value "$unit")
+  printf 'Unit %s: %s (%s)\n' "$unit" "${actual:-<empty>}" "$load_state"
+  # XDG and systemd search paths can refer to the same file via directory aliases.
+  # Accept only the very same file, never a competing unit with identical text.
+  [[ $load_state == loaded && -n $actual && $actual -ef $expected ]] ||
+    die "Unexpected effective unit: $unit; expected same file as $expected"
+  dropins=$(usctl show --no-pager -p DropInPaths --value "$unit")
+  [[ -z $dropins ]] || die "Unexpected unit drop-ins: $unit ($dropins)"
 done
 if ! usctl is-active --quiet hapi-hub.service; then
   [[ -z $(ss -H -ltn 'sport = :3006') ]] || die 'Порт 3006 уже занят.'
