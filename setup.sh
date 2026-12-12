@@ -13,8 +13,9 @@ case "${1:---system-check}" in
   --hapi-local-apply) exec bash "$base/scripts/hapi-services.sh" ;;
   --https-apply) exec bash "$base/scripts/https.sh" ;;
   --sandbox-apply) exec bash "$base/scripts/sandbox.sh" ;;
+  --github-apply) exec bash "$base/scripts/github.sh" ;;
   -h|--help)
-    printf '%s\n' 'Business Studio / HAPI (разработка, не готово к эксплуатации)' '  --system-check  Диагностика без изменений (по умолчанию)' '  --system-apply  Обновление Ubuntu без автоматической перезагрузки' '  --security-check  Диагностика SSH, UFW и пользователя' '  --security-apply-key-verified  Защита после подтверждения независимого SSH-входа по ключу и наличия консоли провайдера' '  --runtime-apply  Установка фиксированных версий Node.js, Codex и HAPI и проверка песочницы' '  --sandbox-apply  Настройка штатного профиля AppArmor и проверка песочницы без переустановки CLI' '  --codex-login  Вход владельца через штатный device code Codex' '  --codex-status  Проверка статуса входа developer' '  --hapi-local-apply  Настройка локальных служб HAPI Hub и Runner' '  --https-apply  Публичный HTTPS по IPv4 (первичная установка, до рабочих задач)'
+    printf '%s\n' 'Business Studio / HAPI (разработка, не готово к эксплуатации)' '  --system-check  Диагностика без изменений (по умолчанию)' '  --system-apply  Обновление Ubuntu без автоматической перезагрузки' '  --security-check  Диагностика SSH, UFW и пользователя' '  --security-apply-key-verified  Защита после подтверждения независимого SSH-входа по ключу и наличия консоли провайдера' '  --runtime-apply  Установка фиксированных версий Node.js, Codex и HAPI и проверка песочницы' '  --sandbox-apply  Настройка штатного профиля AppArmor и проверка песочницы без переустановки CLI' '  --codex-login  Вход владельца через штатный device code Codex' '  --codex-status  Проверка статуса входа developer' '  --hapi-local-apply  Настройка локальных служб HAPI Hub и Runner' '  --https-apply  Публичный HTTPS по IPv4 (первичная установка, до рабочих задач)' '  --github-apply  Установка официального GitHub CLI без авторизации'
     ;;
   *) echo 'Неизвестный режим. Используйте --help.' >&2; exit 1 ;;
 esac
