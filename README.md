@@ -36,6 +36,18 @@ bash setup.sh --runtime-apply
 
 Устанавливаются системные зависимости из Ubuntu, Node.js 24.24.0 LTS (архив с фиксированной SHA-256 из официального релиза), Codex 0.177.3 и HAPI 0.37.3 из официального npm registry. npm и CLI запускаются от developer; Node.js расположен в /opt/business-node/24.24.0, CLI — в /home/developer/.local/bin. Версии пакетов проверяются перед установкой и после неё. Это установочный этап, не механизм обновления уже используемой среды. Службы, HTTPS и настройка разрешений агентов пока не реализованы. Не отключать AppArmor или другие механизмы безопасности для устранения ошибок песочницы.
 
+## Песочница Codex (Ubuntu 24.04)
+
+Этап runtime вызывает scripts/sandbox.sh автоматически. Для исправления уже установленной среды отдельно:
+
+```bash
+bash setup.sh --sandbox-apply
+```
+
+По официальной инструкции OpenAI устанавливаются apparmor-profiles и apparmor-utils, штатный профиль bwrap-userns-restrict копируется в /etc/apparmor.d и загружается apparmor_parser. Глобальное ограничение kernel.apparmor_restrict_unprivileged_userns=1 сохраняется. При отличающемся или потенциально конфликтующем профиле скрипт останавливается; проверка конфликтов консервативна, не является полным анализом AppArmor. Затем выполняется Python через штатную команду codex sandbox --permission-profile :workspace от developer. Реальное выполнение команд в HAPI проверяется отдельно. Не использовать Yolo для обхода проблемы. Перезагрузка ОС и переустановка CLI не предусмотрены.
+
+Источники: https://learn.chatgpt.com/docs/sandboxing#prerequisites ; https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/cli/src/main.rs
+
 ## Авторизация Codex
 
 Владелец лично выполняет штатный вход Codex через код устройства, предварительно разрешив device code login в настройках безопасности ChatGPT. От root в каталоге установщика:
