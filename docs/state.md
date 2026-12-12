@@ -189,6 +189,12 @@
 - Существующий --github-apply не зависит от типа аккаунта, менять скрипт установки не требуется. На VPS установка gh пока не подтверждена. Следующий шаг — запуск --github-apply без авторизации, затем ограниченная авторизация и приватный studio-pilot.
 - Источники: https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user ; https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens ; https://cli.github.com/manual/gh_auth_login
 
+## Установка GitHub CLI подтверждена
+
+- Вывод оператора: официальный APT-репозиторий cli.github.com успешно проверен; gh 2.107.0 (2026-12-10) уже установлен, проверка версии от developer успешна. Повторный запуск --github-apply завершился без ошибок. Первичная установка на чистом VPS отдельно не проверена. Автоматический autoremove не нужен; один отложенный системный пакет не форсируем.
+- Авторизация и создание репозиториев не выполнялись. Следующий шаг — проверить наличие Repository creation: write в форме fine-grained PAT личного аккаунта, Contents read/write, Metadata read; не расширять разрешения автоматически. REST документация подтверждает альтернативное разрешение для POST /user/repos. GitHub CLI рекомендует GH_TOKEN для fine-grained токенов; постоянное хранение и доставка токена в агент ещё не приняты. Не передавать токены в чат или логи.
+- Источники: https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user ; https://cli.github.com/manual/gh_auth_login ; https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
