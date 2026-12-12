@@ -202,6 +202,14 @@
 - Разрешения токена в UI подтверждены, реальная авторизация и право создания/записи репозитория не проверены. Скрипт пока не запускался на VPS. Не использовать --show-token или вывод содержимого файла.
 - Источники: https://cli.github.com/manual/gh_auth_login ; https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
 
+## Авторизация подтверждена; подключение Git к PAT
+
+- Оператор выполнил --github-status: GitHub подтвердил ожидаемый личный аккаунт, fine-grained PAT сохранён вне проекта с правами 600. Секреты в отчёт не включены. Репозитории не изменялись. Право создания и push ещё не проверено.
+- Добавлен scripts/github-connect.sh, режим --github-connect. Минимальный адаптер /usr/local/bin/studio-gh загружает существующий PAT в GH_TOKEN только при вызове штатного gh; Git использует официальный gh auth git-credential через scoped helper для https://github.com у developer. Сравнение credential выполняется внутри процесса Python, вывод только OK/FAILED. Скрипт останавливается при отличающемся helper/адаптере, не меняет настройки HAPI или Codex и не создаёт репозитории.
+- Сохранён принцип Native First: официальный gh рекомендует GH_TOKEN для fine-grained PAT; Git поддерживает scoped helper. Не экспортировать PAT в глобальное окружение HAPI, не отключать песочницу или штатное согласование сетевых операций ради push. Адаптер не является границей безопасности одного UID. В HAPI использовать абсолютный путь /usr/local/bin/studio-gh.
+- Установочный этап интеграции ещё не испытан на VPS. После его успешной проверки — пилот создания приватного репозитория и синхронизации из HAPI. Ротация токена остаётся незавершённой.
+- Источники: https://cli.github.com/manual/gh_auth_login ; https://cli.github.com/manual/gh_auth_setup-git ; https://git-scm.com/docs/gitcredentials ; https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/auth/gitcredential/helper.go
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
