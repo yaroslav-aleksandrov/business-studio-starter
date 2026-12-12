@@ -71,6 +71,22 @@ bash setup.sh --hapi-local-apply
 
 Источники: https://hapi.run/docs/guide/deployment ; https://hapi.run/docs/guide/configuration ; https://hapi.run/docs/guide/cli-reference ; https://hapi.run/docs/api/client-contract/auth ; https://hapi.run/docs/api/client-contract/rest
 
+## Настройки HAPI по умолчанию
+
+При создании нового settings.json этап --hapi-local-apply задаёт Codex, Auto (внутреннее значение autoReview), модель Codex без переопределения, формирование сводок включено, показ в чате выключен, перевод запросов на английский выключен. Существующий файл не перезаписывается. Повторный запуск этапа не сбрасывает предпочтения владельца.
+
+```bash
+bash setup.sh --hapi-defaults-check
+# Только если нужно явно вернуть согласованный профиль:
+bash setup.sh --hapi-defaults-apply
+```
+
+Этап использует штатный локальный owner API GET/PUT /api/hub-settings HAPI 0.37.3 с проверкой версии и loopback listener. Авторизация через /api/auth; секреты не выводятся. API сохраняет другие настройки и модели других агентов; очищается только переопределение модели Codex. При совпадении PUT не выполняются. Обновление нескольких отдельных параметров не является общей транзакцией: при сбое повторить проверку и применить профиль осознанно. Действующие сессии не переводятся принудительно в другой режим, службы не перезапускаются. Сводки могут использоваться для уведомлений, доставка уведомлений не настроена/не принята; перевод ввода на английский отключён без внешнего провайдера.
+
+Язык UI хранится в браузере (hapi-lang); при первом входе учитывается язык браузера. Выбрать русский в настройках при необходимости. Глубина рассуждений и быстрый режим могут запоминаться на клиенте для машины/агента; новый профиль браузера использует штатные значения, не гарантируется принудительный сброс на других устройствах. Не изменять локальное хранилище браузера с VPS.
+
+Источники: https://github.com/tiann/hapi/blob/v0.37.3/docs/guide/configuration.md ; https://github.com/tiann/hapi/blob/v0.37.3/hub/src/web/routes/hubSettings.ts ; https://github.com/tiann/hapi/blob/v0.37.3/shared/src/peerSpawnDefaults.ts ; https://github.com/tiann/hapi/blob/v0.37.3/web/src/components/NewSession/preferences.ts
+
 ## Публичный HTTPS по IPv4
 
 После локальной проверки Hub и Runner, до начала рабочих задач:
