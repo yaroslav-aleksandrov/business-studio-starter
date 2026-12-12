@@ -195,6 +195,13 @@
 - Авторизация и создание репозиториев не выполнялись. Следующий шаг — проверить наличие Repository creation: write в форме fine-grained PAT личного аккаунта, Contents read/write, Metadata read; не расширять разрешения автоматически. REST документация подтверждает альтернативное разрешение для POST /user/repos. GitHub CLI рекомендует GH_TOKEN для fine-grained токенов; постоянное хранение и доставка токена в агент ещё не приняты. Не передавать токены в чат или логи.
 - Источники: https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user ; https://cli.github.com/manual/gh_auth_login ; https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 
+## Fine-grained PAT: разрешения и первичный ввод
+
+- Скриншот оператора подтверждает наличие Repository creation (Read and write) и Contents (Read and write), обязательного Metadata (Read-only); Account permissions 0, All repositories, выбран срок один год. Имя владельца на данном фрагменте не видно, его проверит авторизация. Токен ещё не был показан или передан.
+- Добавлен scripts/github-auth.sh и режимы --github-login / --github-status. Скрытый ввод в интерактивном SSH под developer, проверка формата и имени аккаунта через gh api user с временным GH_TOKEN; файл вне проекта ~/.config/business-studio/github-token с 600, каталог 700. Не перезаписывает существующий файл. Не запускает HAPI и не меняет репозитории. Токен не шифруется; доступен developer и root. Не считать изолированным хранилищем. Нативный credential helper, интеграция с HAPI и ротация пока не реализованы.
+- Разрешения токена в UI подтверждены, реальная авторизация и право создания/записи репозитория не проверены. Скрипт пока не запускался на VPS. Не использовать --show-token или вывод содержимого файла.
+- Источники: https://cli.github.com/manual/gh_auth_login ; https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
+
 ## Не проверено / следующие действия
 
 1. Системное обновление и загрузка нового ядра приняты; повторный запуск проверить позднее. Не править сеть автоматически.
