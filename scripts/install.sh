@@ -55,7 +55,7 @@ if [[ ! -e $progress ]]; then
     die 'Обнаружена существующая среда. --install только для нового выделенного VPS; используйте отдельные этапы для обслуживания.'
   fi
   step --system-check
-  confirm 'Это новый выделенный VPS, нужные данные сохранены и аварийная консоль провайдера доступна?'
+  confirm 'Это новый выделенный VPS, нужные данные сохранены, этап 0 (независимый SSH-вход root только по ключу) пройден и аварийная консоль провайдера доступна?'
   advance system
 fi
 
@@ -80,7 +80,7 @@ while true; do
       ;;
     security)
       step --security-check
-      confirm 'Проверили отдельный вход root только по SSH-ключу (без повторного использования соединения и fallback) и доступность консоли провайдера?'
+      # Independent key-only login and recovery console are prerequisites confirmed at bootstrap.
       step --security-apply-key-verified
       advance ssh-verify
       ;;
