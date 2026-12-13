@@ -22,9 +22,15 @@ trap 'printf "\nУстановка остановлена. Последний з
 
 confirm() {
   local reply
-  printf '%s\nВведите YES для продолжения: ' "$1"
-  IFS= read -r reply
-  [[ $reply == YES ]] || die 'Остановлено владельцем. Продолжение: bash setup.sh --install.'
+  while true; do
+    printf '%s\n1 — продолжить, 0 — остановить: ' "$1"
+    IFS=$' \t\r' read -r reply || die 'Ввод завершён. Продолжение: bash setup.sh --install.'
+    case "${reply^^}" in
+      1|YES) return 0 ;;
+      0|NO) die 'Остановлено владельцем. Продолжение: bash setup.sh --install.' ;;
+      *) printf '%s\n' 'Ответ не распознан. Введите цифру 1 или 0.' >&2 ;;
+    esac
+  done
 }
 save() {
   local file=$1 value=$2 temp
