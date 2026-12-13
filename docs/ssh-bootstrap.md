@@ -102,6 +102,8 @@ Host business-studio
     Port 22
     IdentityFile ~/.ssh/business-studio-ed25519
     IdentitiesOnly yes
+    ControlMaster no
+    ControlPath none
     PreferredAuthentications publickey
     PasswordAuthentication no
     KbdInteractiveAuthentication no
@@ -125,7 +127,7 @@ ssh business-studio
 ssh -o ControlMaster=no -o ControlPath=none -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no business-studio "whoami"
 ```
 
-Ожидается root. Запрос passphrase локального ключа допустим; запрос пароля root — нет. Если проверка не прошла, не запускать защиту SSH; проверить публичный ключ, его назначение root, ACL и конфигурацию клиента, доступность консоли. Затем ssh business-studio, внутри Ubuntu выполнить команды из install-guide.md. При остановке установщика после настройки SSH повторить независимую проверку в новом локальном терминале. Только после успеха ввести 1 в установщике.
+Ожидается root. Запрос passphrase локального ключа допустим; запрос пароля root — нет. Если проверка не прошла, не запускать защиту SSH; проверить публичный ключ, его назначение root, ACL и конфигурацию клиента, доступность консоли. Затем ssh business-studio, внутри Ubuntu выполнить команды из install-guide.md. При остановке установщика после настройки SSH открыть второй локальный терминал и выполнить `ssh business-studio`. В приведённом выше alias отключено повторное использование соединения, а сервер уже требует publickey; дополнительные параметры команды не нужны. Не закрывать исходный сеанс. Только после успешного нового входа ввести 1 в установщике.
 
 ## 0.6. Повторная установка того же VPS
 
