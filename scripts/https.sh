@@ -85,6 +85,7 @@ fi
 cat > "$tmp/Caddyfile" <<EOF
 # Managed by Business Studio (IPv4 bootstrap).
 {
+    admin unix//var/lib/caddy/admin.sock|0600
     default_sni $ip
     skip_install_trust
 }
@@ -173,6 +174,24 @@ done
 ufw allow 80/tcp
 ufw allow 443/tcp
 systemctl enable --now caddy.service
+# Verify the permissioned admin endpoint, including the packaged reload command.
+check_caddy_admin() {
+  local socket=/var/lib/caddy/admin.sock
+  [[ -S $socket && ! -L $socket ]] || die 'Административный Unix-сокет Caddy отсутствует.'
+  [[ $(stat -c '%a:%U:%G' "$socket") == 600:caddy:caddy ]] || die 'Неверные права административного сокета.'
+  [[ -z $(ss -H -ltn 'sport = :2019') ]] || die 'TCP-порт Admin API Caddy открыт.'
+  [[ $(curl --noproxy '*' --unix-socket "$socket" --max-time 5 -fsS -o /dev/null -w '%{http_code}' http://localhost/config/) == 200 ]] || die 'Admin API недоступен root.'
+  if as_dev test -x /var/lib/caddy; then
+    die 'developer имеет доступ к каталогу Caddy.'
+  fi
+  if as_dev curl --noproxy '*' --unix-socket "$socket" --max-time 5 -s -o /dev/null http://localhost/config/; then
+    die 'developer может подключиться к Admin API Caddy.'
+  fi
+}
+check_caddy_admin
+systemctl reload caddy.service
+check_caddy_admin
+printf '%s\n' 'Caddy Admin API: защищенный Unix-сокет; штатный reload проверен.'
 printf 'Caddy: %s\n' "$(caddy version)"
 # Certificate issuance happens asynchronously inside Caddy, not in this chat.
 # Bound readiness checks; never use curl -k or send secrets over HTTP.
