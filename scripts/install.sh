@@ -117,6 +117,10 @@ while true; do
       ;;
     git-identity)
       step --git-identity
+      advance methodology
+      ;;
+    methodology)
+      step --methodology-apply
       advance hapi
       ;;
     hapi)
