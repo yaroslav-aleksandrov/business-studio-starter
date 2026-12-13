@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install native Codex instructions, without touching existing user preferences.
+# Install native Codex instructions; update only an exact known previous release.
 set -Eeuo pipefail
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -22,8 +22,19 @@ runuser -u developer -- env -i HOME=/home/developer PATH=/usr/bin:/bin LANG=C.UT
   cat > "$tmp"
   [[ -s "$tmp" ]]
   if [[ -e "$target" ]]; then
-    [[ -f "$target" && -O "$target" ]] && cmp -s -- "$tmp" "$target" || { echo "Существующий AGENTS.md отличается; не перезаписан." >&2; exit 1; }
-    echo "Business Studio: общие инструкции уже установлены."
+    [[ -f "$target" && -O "$target" ]] || { echo "Некорректный AGENTS.md." >&2; exit 1; }
+    if cmp -s -- "$tmp" "$target"; then
+      echo "Business Studio: общие инструкции уже установлены."
+    elif [[ $(git hash-object --no-filters -- "$target") == 2495891d57034df3c548577cd9cf7631c58f9ced ]]; then
+      backup=$(mktemp "$dir/AGENTS.md.v0.1.XXXXXXXX.bak")
+      cp -- "$target" "$backup"
+      [[ $(git hash-object --no-filters -- "$backup") == 2495891d57034df3c548577cd9cf7631c58f9ced ]] && cmp -s -- "$backup" "$target" && [[ ! -L "$target" ]] || { echo "AGENTS.md изменился во время проверки; обновление остановлено." >&2; exit 1; }
+      mv -T -- "$tmp" "$target"
+      echo "Business Studio: инструкции обновлены до v0.2. Резервная копия: $backup"
+    else
+      echo "Существующий AGENTS.md отличается от известных редакций; не перезаписан." >&2
+      exit 1
+    fi
   else
     ln -T -- "$tmp" "$target"
     echo "Business Studio: общие инструкции Codex установлены."
