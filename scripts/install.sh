@@ -85,7 +85,7 @@ while true; do
       advance ssh-verify
       ;;
     ssh-verify)
-      confirm 'Не закрывая текущий сеанс, проверили ещё один новый вход root только по ключу после изменения SSH?'
+      confirm 'Не закрывая текущий сеанс, откройте второй терминал на компьютере и выполните ssh business-studio. Новое подключение успешно?'
       advance runtime
       ;;
     runtime)
