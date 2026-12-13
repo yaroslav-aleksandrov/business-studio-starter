@@ -155,3 +155,7 @@ bash setup.sh --github-connect
 - [Этап 0: SSH-доступ с Windows и macOS](docs/ssh-bootstrap.md)
 - [Единая установка](docs/install-guide.md)
 - [История испытаний старого прототипа](docs/test-results.md)
+
+## Методология Business Studio (пилот v0.1)
+
+[Методология, создание проекта и стандарт файлов](docs/methodology.md). Общий регламент Codex: [methodology/AGENTS.md](methodology/AGENTS.md). На принятом тестовом VPS применяется отдельно через `bash setup.sh --methodology-apply`; новая сессия нужна для проверки. Существующие отличающиеся инструкции не перезаписываются. Пока не включено в единый установщик; сначала функциональная проверка.
