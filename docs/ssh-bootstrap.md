@@ -102,11 +102,14 @@ Host business-studio
     Port 22
     IdentityFile ~/.ssh/business-studio-ed25519
     IdentitiesOnly yes
+    PreferredAuthentications publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
     StrictHostKeyChecking ask
     ForwardAgent no
 ```
 
-Заменить IP и, если выбран иной файл, IdentityFile. На обоих клиентах:
+Заменить IP и, если выбран иной файл, IdentityFile. Этот alias допускает только авторизацию по ключу; пароль root не используется даже до применения серверной политики. На обоих клиентах:
 
 ```bash
 ssh business-studio
