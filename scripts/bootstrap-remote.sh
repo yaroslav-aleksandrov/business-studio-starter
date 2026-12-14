@@ -72,4 +72,7 @@ cd business-studio-starter
   { echo 'Installer checkout changed or incompatible.'; exit 1; }
 exec 7>&-
 export BUSINESS_STUDIO_BROWSER_HANDOFF=1
+# The local client supplies only validated ASCII hostname and an explicit mode.
+export BUSINESS_STUDIO_REQUESTED_HOST="${1:-}" BUSINESS_STUDIO_SESSION_MODE="${2:-install}"
+case "$BUSINESS_STUDIO_SESSION_MODE" in install|change) ;; *) exit 1 ;; esac
 exec bash setup.sh --install-session

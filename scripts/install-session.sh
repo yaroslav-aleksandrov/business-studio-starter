@@ -21,7 +21,11 @@ source "$base/scripts/session-common.sh"
 case "${1:---attach}" in
   --worker)
     # This process is in the independent systemd service, not in the SSH login scope.
-    run_worker bash "$base/setup.sh" --install-managed
+    if [[ ${BUSINESS_STUDIO_SESSION_MODE:-install} == change ]]; then
+      run_worker bash "$base/scripts/change-address.sh"
+    else
+      run_worker bash "$base/setup.sh" --install-managed
+    fi
     exit $?
     ;;
   --supervise)
@@ -68,9 +72,33 @@ if ! session_exists; then
   [[ $(cat installer-protocol) == rc2-1 ]] || die 'Неизвестный протокол установки.'
   # Only an idle installer may receive forward-compatible fixes.
   # Never update an installed system or replace code while its worker is alive.
-  if [[ $(cat "$state/install-progress" 2>/dev/null || true) != complete ]]; then
+  mode=${BUSINESS_STUDIO_SESSION_MODE:-install}
+  case "$mode" in install|change) ;; *) die 'Неизвестный режим.' ;; esac
+  if [[ $mode == change && $(cat "$state/install-progress" 2>/dev/null || true) != complete ]]; then
+    die 'Сначала завершите первоначальную установку.'
+  fi
+  if [[ $(cat "$state/install-progress" 2>/dev/null || true) != complete || $mode == change ]]; then
     update_checkout refs/heads/release/rootless-installer-rc2 ||
       die 'Несовместимая версия или изменённые файлы установщика; автоматическое обновление отменено.'
+  fi
+  # An existing initial address remains stable across reconnects; the first
+  # confirmed HTTPS marker is never overwritten by another launcher.
+  if [[ $mode == install && $(cat "$state/install-progress" 2>/dev/null || true) != complete && -n ${BUSINESS_STUDIO_REQUESTED_HOST:-} ]]; then
+    requested=$BUSINESS_STUDIO_REQUESTED_HOST
+    read -r remote_address remote_port local_ip local_port <<< "$SSH_CONNECTION"
+    install -d -o root -g root -m 700 "$state"
+    [[ ! -L $state/install-requested-host && ! -L $state/https-origin ]] || die 'Некорректный файл адреса.'
+    if [[ -f $state/https-origin ]]; then
+      requested=$(cat "$state/https-origin")
+    elif [[ -f $state/install-requested-host ]]; then
+      requested=$(cat "$state/install-requested-host")
+    fi
+    timeout 20s python3 "$base/scripts/validate-host.py" "$requested" "$local_ip"
+    if [[ ! -e $state/install-requested-host && ! -e $state/https-origin ]]; then
+      tmp=$(mktemp "$state/.requested-host.XXXXXXXX")
+      printf '%s\n' "$requested" > "$tmp"
+      mv -T -- "$tmp" "$state/install-requested-host"
+    fi
   fi
   printf 'Версия установщика: %s\n' "$(git rev-parse HEAD)"
   rm -f -- "$run/result"
@@ -78,7 +106,7 @@ if ! session_exists; then
   # owns this cgroup. The service cleans up its own remaining children on exit.
   browser_cap=0
   if [[ ${BUSINESS_STUDIO_BROWSER_HANDOFF:-0} == 1 ]]; then browser_cap=1; fi
-  systemd-run --quiet --collect --unit="$unit" --property=Type=exec --setenv=BUSINESS_STUDIO_BROWSER_HANDOFF="$browser_cap" \
+  systemd-run --quiet --collect --unit="$unit" --property=Type=exec --setenv=BUSINESS_STUDIO_BROWSER_HANDOFF="$browser_cap" --setenv=BUSINESS_STUDIO_SESSION_MODE="$mode" \
     --property=KillMode=control-group --property=TimeoutStopSec=15s \
     /bin/bash "$base/scripts/install-session.sh" --supervise "$SSH_CONNECTION" 8>&- 9>&- ||
       die 'Не удалось запустить независимую сессию.'
