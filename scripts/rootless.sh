@@ -51,7 +51,8 @@ for pair in "docker.asc:/etc/apt/keyrings/business-studio-docker.asc" "docker.li
   if [[ -e $dst ]]; then cmp -s "$src" "$dst" || die "APT configuration differs: $dst"; else install -o root -g root -m 644 "$src" "$dst"; fi
 done
 "${apt[@]}" -o APT::Update::Error-Mode=any update
-version=$(apt-cache madison docker-ce | awk -F'|' '{gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($2 ~ /(^|:)29[.]10[.]2-/ && $3 ~ /download[.]docker[.]com/) {print $2; exit}}')
+# Read all rows: exiting awk early can SIGPIPE apt-cache under pipefail.
+version=$(apt-cache madison docker-ce | awk -F'|' '{gsub(/^[ \t]+|[ \t]+$/, "", $2); if (!found && $2 ~ /(^|:)29[.]10[.]2-/ && $3 ~ /download[.]docker[.]com/) {print $2; found=1}}') || die 'Не удалось прочитать список версий Docker из APT.'
 [[ -n $version ]] || die 'Проверенная версия Docker 29.10.2 не найдена; не устанавливаем произвольную версию.'
 for package in docker-ce-cli docker-ce-rootless-extras; do
   apt-cache madison "$package" | awk -F'|' -v v="$version" '{gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($2==v && $3 ~ /download[.]docker[.]com/) found=1} END{exit !found}' || die "Нет согласованной версии $package."
