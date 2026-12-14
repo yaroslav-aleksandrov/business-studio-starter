@@ -44,7 +44,7 @@ verify_write() (
   expected=$(printf '%s\t%s\ttrue\tprivate' "$owner" "$name")
   origin="https://github.com/$owner/$name.git"
   # Check the real configured helper; do not read or print its returned credential.
-  [[ $(git config --global --get-all credential.https://github.com.helper 2>/dev/null) ==
+  [[ $(git config --global --get-all credential.https://github.com.helper 2>/dev/null) == \
       "$(printf '\n%s' '!/usr/local/bin/studio-gh auth git-credential')" ]] ||
     die 'FAIL: сначала настройте штатный Git credential helper.'
   git var GIT_AUTHOR_IDENT >/dev/null 2>&1 && git var GIT_COMMITTER_IDENT >/dev/null 2>&1 ||
