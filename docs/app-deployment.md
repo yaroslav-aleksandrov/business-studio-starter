@@ -1,6 +1,6 @@
 # Business Platform — размещение приложений
 
-Статус: окончательное архитектурное решение владельца от 2026-12-14 — Rootless Docker + Docker Compose + Caddy. Лабораторный пакетный тест пройден; публичная интеграция, работа из штатной сессии Codex и установщик ещё не проверены. [Результаты испытаний](rootless-experiment.md).
+Статус: окончательное архитектурное решение владельца от 2026-12-14 — Rootless Docker + Docker Compose + Caddy. Лабораторный тест и публичный переход PASS; для чистого VPS подготовлен установщик RC1, пока не принят. [Результаты испытаний](rootless-experiment.md).
 
 ## Принципы
 
@@ -36,3 +36,17 @@
 - https://docs.docker.com/compose/how-tos/production/
 - https://caddyserver.com/docs/automatic-https
 - https://caddyserver.com/docs/api
+
+
+## Публикация на RC1
+
+Caddy работает от developer, не root. Для нового приложения добавляется отдельный файл ~/.config/business-studio/caddy/sites/<name>.caddy с точным hostname и backend. Для backend с доверенными forwarded-заголовками использовать закрытый Unix socket с подходящими правами; loopback сам по себе не граница доверия. БД не публиковать. Владелец настраивает DNS, либо заранее использует wildcard A для обычных отдельных сертификатов. Не использовать origin Studio для приложений. Без домена можно начать работу со Studio по IP, но для нескольких публичных приложений рекомендуется личный домен.
+
+Валидация и reload от developer (без sudo):
+
+```bash
+caddy validate --config "$HOME/.config/business-studio/caddy/Caddyfile" --adapter caddyfile
+caddy reload --config "$HOME/.config/business-studio/caddy/Caddyfile" --adapter caddyfile --address unix//run/business-studio-caddy/admin.sock
+```
+
+После изменения проверить доверенный HTTPS и поведение приложения. При ошибке восстановить прежний файл маршрута и повторить validate/reload. Хранить конфигурацию приложения в его Git, но не сертификаты, токены и данные. Общий developer может менять все маршруты и контейнеры своего VPS; это согласованная доверенная граница. Не разрабатывать Publisher, отдельную панель или MCP. Точный пример нового проекта через HAPI — часть чистой приёмки RC1.

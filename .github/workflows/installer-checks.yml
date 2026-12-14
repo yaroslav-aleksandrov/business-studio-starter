@@ -1,0 +1,23 @@
+name: Installer static checks
+on:
+  push:
+    branches: ['release/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash syntax
+        run: |
+          set -e
+          for f in setup.sh scripts/*.sh; do
+            bash -n "$f"
+          done
+      - name: Python heredoc syntax
+        run: |
+          python3 scripts/check-heredocs.py
+      - name: Dispatch help
+        run: bash setup.sh --help

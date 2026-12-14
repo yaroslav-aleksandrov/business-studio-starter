@@ -90,6 +90,10 @@ while true; do
       ;;
     runtime)
       step --runtime-apply
+      advance rootless
+      ;;
+    rootless)
+      step --rootless-apply
       advance github-install
       ;;
     github-install)
@@ -133,11 +137,15 @@ while true; do
       ;;
     https)
       step --https-apply
+      advance acceptance
+      ;;
+    acceptance)
+      step --status
       advance complete
       ;;
     complete)
       printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
-      printf '%s\n' 'Осталось принять внешний браузерный доступ, язык UI, работу агента, приватную синхронизацию и восстановление после перезагрузки. См. docs/install-guide.md.'
+      printf '%s\n' 'Установщик RC1: завершение этапов не означает приёмку. См. docs/install-guide.md и docs/release-rc1.md.'
       exit 0
       ;;
     *) die 'Неизвестная контрольная точка. Не редактируйте её наугад.' ;;

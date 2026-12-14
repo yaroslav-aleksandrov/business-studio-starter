@@ -1,6 +1,6 @@
 # Business Studio: целевая архитектура
 
-Статус: базовая инфраструктура HAPI принята; основные правила методологии v0.2 приняты. Решение владельца 2026-12-14: целевая архитектура размещения окончательно выбрана — Rootless Docker + Docker Compose + Caddy. Лабораторный тест PASS; интеграция с developer, публичный переход и полный установщик ещё не проверены. История CloudCLI сохранена в main и истории Git; старые web.sh и scripts/local-test.sh в этой ветке являются архивными и запускать их нельзя.
+Статус: базовая инфраструктура HAPI принята; основные правила методологии v0.2 приняты. Решение владельца 2026-12-14: целевая архитектура размещения окончательно выбрана — Rootless Docker + Docker Compose + Caddy. Лабораторный тест и публичный переход PASS. RC1 объединяет существующий установщик HAPI с Rootless Docker и Caddy без root; чистая установка новой комбинации не проверена. [Статус RC1](release-rc1.md). История CloudCLI сохранена в main и истории Git; старые web.sh и scripts/local-test.sh в этой ветке являются архивными и запускать их нельзя.
 
 ## Обязательные требования
 
@@ -44,3 +44,10 @@
 - https://documentation.ubuntu.com/security/security-updates/
 - https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability
 - https://caddyserver.com/docs/automatic-https
+
+
+## Итоговая конфигурация RC1 (приоритет над историческими разделами)
+
+- Единственный developer без sudo, без rootful socket; Docker 29.10.2, rootless context, пользовательский systemd и linger. Rootful службы замаскированы; AppArmor не отключается. Общая доверенная среда, не изоляция от агента.
+- Caddy 2.11.9 из официального upstream APT (решение для RC1, чтобы сохранить старт по IP; переход на эталоне выполнялся с 2.6.2). Системная служба business-studio-caddy.service от developer с CAP_NET_BIND_SERVICE; Caddyfile ~/.config/business-studio/caddy/Caddyfile, импорт sites/*.caddy, закрытый admin socket /run/business-studio-caddy/admin.sock. Reload без sudo. Эта конкретная комбинация должна пройти чистую приёмку.
+- HAPI Hub localhost:3006, нативная авторизация одним токеном; Codex native auto-review. Ubuntu security updates включены; отдельный безопасный процесс обновления платформы требует разработки.

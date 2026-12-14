@@ -1,6 +1,6 @@
 # Единый установщик Business Studio: первоначальное развёртывание
 
-Статус: реализован последовательный запуск существующих этапов. Базовый полный прогон чистой установки принят; новый этап methodology добавлен после пилота и ещё не проверен в составе полного прогона.
+Статус: RC1, старый базовый установщик дополнен Rootless Docker и Caddy без root. Новый полный прогон ещё не проведён. При расхождениях приоритет у [статуса RC1](release-rc1.md).
 
 ## Подготовка
 
@@ -12,7 +12,7 @@
 
 ```bash
 cd /root
-git clone --branch hapi-rebuild --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git
+git clone --branch release/rootless-installer-rc1 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git
 cd business-studio-starter
 git rev-parse HEAD
 bash setup.sh --install
@@ -43,3 +43,8 @@ bash setup.sh --install
 - Зафиксировать результаты без секретов. Установка и функциональная приёмка — разные статусы.
 
 По решению владельца контрольную установку можно провести на прежнем выделенном тестовом VPS после полной переустановки ОС из панели провайдера. До переустановки завершить задачи, проверить отсутствие несохранённых файлов, совпадение локального и удалённого HEAD пилота, наличие других данных и создать проверенную резервную копию/снимок при доступности. Переустановка уничтожает локальные данные, HAPI-сессии, авторизации и сертификаты; GitHub сохраняет только опубликованные коммиты. Не восстанавливать старую конфигурацию на чистый образ при испытании. После переустановки подтвердить её факт в панели провайдера, обновить запись SSH host key по инструкции этапа 0, восстановить доступ root по своему публичному ключу и пройти штатную установку с нуля. Снимок использовать только для аварийного отката; не публиковать его и содержащиеся в нём секреты. Приёмка не означает гарантии сохранения незавершённых вычислительных процессов после выключения ОС или полную русскую локализацию.
+
+
+## Изменения RC1 — имеют приоритет над прежними подробностями выше
+
+Rootless Docker устанавливается после runtime до авторизации, Docker CE 29.10.2 из подписанного официального репозитория, Compose и Buildx из того же источника; системные docker.service/docker.socket/containerd.service замаскированы. Единственный developer без sudo, rootless daemon user systemd + linger. Codex использует workspace-write/on-request/auto_review. HTTPS: укажите публичный IPv4 или заранее настроенное имя Studio. Caddy 2.11.9 из официального APT, system service business-studio-caddy.service от developer, право CAP_NET_BIND_SERVICE, admin Unix socket /run/business-studio-caddy/admin.sock, Caddyfile ~/.config/business-studio/caddy/Caddyfile и sites/*.caddy. Для HAPI один штатный access token. Не использовать старый caddy.service, /etc/caddy/Caddyfile или /var/lib/caddy/admin.sock. После установки выполнить bash setup.sh --status. Сценарий изменения origin после установки ещё не реализован. Проверки и известные ограничения: [RC1](release-rc1.md).

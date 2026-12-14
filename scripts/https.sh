@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 5: public IPv4 HTTPS on a dedicated VPS; run before starting real agent tasks.
+# Public HTTPS: dedicated clean VPS, non-root Caddy with developer-owned routes.
 set -Eeuo pipefail
 export LC_ALL=C
 umask 077
@@ -21,13 +21,31 @@ usctl() {
 cd /
 usctl is-active --quiet hapi-hub.service && usctl is-active --quiet hapi-runner.service || die 'Сначала запустите локальный HAPI.'
 [[ $(ss -H -ltn 'sport = :3006' | awk '{print $4}') == 127.0.0.1:3006 ]] || die 'Hub должен слушать только 127.0.0.1:3006.'
-read -rp 'Публичный IPv4 сервера: ' ip
+state=/var/lib/business-studio
+marker="$state/https-origin"
+[[ ! -L $marker ]] || die 'Unexpected HTTPS marker.'
+if [[ -f $marker ]]; then
+  ip=$(cat "$marker")
+else
+  read -rp 'Публичный IPv4 или готовый DNS-адрес Studio (например, studio.example.org): ' ip
+fi
 python3 - "$ip" <<'PY'
-import ipaddress, json, subprocess, sys
+import ipaddress, json, subprocess, sys, re, socket
+host = sys.argv[1]
 try:
-    ip = ipaddress.IPv4Address(sys.argv[1])
+    ip = ipaddress.IPv4Address(host)
 except ValueError:
-    raise SystemExit("Некорректный IPv4")
+    if len(host)>253 or "." not in host or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", x) for x in host.split(".")):
+        raise SystemExit("Некорректное DNS-имя; используйте lowercase ASCII/Punycode")
+    addresses = json.loads(subprocess.check_output(["ip","-j","address","show"]))
+    local = {a["local"] for link in addresses for a in link.get("addr_info",[]) if ipaddress.ip_address(a["local"]).is_global}
+    try:
+        resolved = {a[4][0] for a in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)}
+    except socket.gaierror:
+        raise SystemExit("DNS ещё не настроен")
+    if not resolved or not resolved <= local or not any(":" not in x for x in resolved):
+        raise SystemExit("DNS должен указывать только на публичные адреса этого VPS, включая IPv4")
+    raise SystemExit(0)
 if not ip.is_global or ip.is_multicast or ip.is_reserved:
     raise SystemExit("Нужен публичный unicast IPv4")
 addresses = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show"]))
@@ -35,16 +53,14 @@ if not any(a.get("local") == str(ip) for link in addresses for a in link.get("ad
     raise SystemExit("IPv4 не назначен интерфейсу сервера; NAT-сценарий требует отдельной процедуры")
 PY
 origin="https://$ip"
-state=/var/lib/business-studio
-marker="$state/https-ip"
-backup="$state/Caddyfile.original"
-config=/etc/caddy/Caddyfile
+config="$home/.config/business-studio/caddy/Caddyfile"
+socket=/run/business-studio-caddy/admin.sock
 version=2.11.9
 if [[ -f $marker ]]; then
   [[ $(cat "$marker") == "$ip" ]] || die 'Уже выбран другой адрес; миграция выполняется отдельно.'
 else
   [[ ! -e $marker && ! -L $marker ]] || die 'Неожиданный файл состояния.'
-  if command -v caddy >/dev/null || [[ -e $config || -e $backup ]] || dpkg-query -W -f='${db:Status-Abbrev}' caddy 2>/dev/null | grep -q '^ii'; then
+  if command -v caddy >/dev/null || [[ -e $config || -e /etc/caddy/Caddyfile ]] || dpkg-query -W -f='${db:Status-Abbrev}' caddy 2>/dev/null | grep -q '^ii'; then
     die 'Обнаружена существующая установка Caddy; не перезаписываем.'
   fi
   [[ -z $(ss -H -ltn '( sport = :80 or sport = :443 )') ]] || die 'Порты 80/443 уже заняты.'
@@ -54,6 +70,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export DEBIAN_FRONTEND=noninteractive
 apt=(apt-get -o DPkg::Lock::Timeout=300)
+systemctl mask caddy.service
+if systemctl is-active --quiet caddy.service; then die 'Обнаружена активная штатная служба Caddy.'; fi
 if ! command -v caddy >/dev/null; then
   "${apt[@]}" -y --no-remove install ca-certificates curl gnupg
   key=/usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -81,36 +99,80 @@ if ! command -v caddy >/dev/null; then
   "${apt[@]}" -y --no-remove install "caddy=$version"
 fi
 [[ $(caddy version) == "v$version "* ]] || die 'Неожиданная версия Caddy; обновление отдельно.'
-[[ -f $config && ! -L $config ]] || die 'Неожиданный Caddyfile.'
-cat > "$tmp/Caddyfile" <<EOF
-# Managed by Business Studio (IPv4 bootstrap).
+# Config and imports belong to the same trusted developer as all its apps.
+as_dev mkdir -p -m 700 "$home/.config/business-studio/caddy/sites"
+as_dev test ! -L "$config" || die 'Unexpected Caddyfile symlink.'
+if ! as_dev test -e "$config"; then
+  cat > "$tmp/Caddyfile" <<EOF
+# Business Studio: keep Studio route; add application routes in sites/*.caddy.
 {
-    admin unix//var/lib/caddy/admin.sock|0600
+    admin unix//run/business-studio-caddy/admin.sock|0600
     default_sni $ip
     skip_install_trust
 }
 $ip {
+EOF
+  if [[ $ip =~ ^[0-9.]+$ ]]; then
+    cat >> "$tmp/Caddyfile" <<'EOF'
     tls {
         issuer acme https://acme-v02.api.letsencrypt.org/directory {
             profile shortlived
             disable_tlsalpn_challenge
         }
     }
+EOF
+  else
+    cat >> "$tmp/Caddyfile" <<'EOF'
+    tls {
+        issuer acme https://acme-v02.api.letsencrypt.org/directory
+    }
+EOF
+  fi
+  cat >> "$tmp/Caddyfile" <<'EOF'
     reverse_proxy 127.0.0.1:3006
 }
+import sites/*.caddy
 EOF
-caddy fmt --overwrite "$tmp/Caddyfile"
-caddy validate --config "$tmp/Caddyfile" --adapter caddyfile
-if ! cmp -s "$config" "$tmp/Caddyfile"; then
-  if [[ -f $backup ]]; then
-    cmp -s "$backup" "$config" || die 'Caddyfile изменён вне установщика.'
-  else
-    install -o root -g root -m 600 "$config" "$backup"
-  fi
-  # The packaged default site may have started on port 80. UFW still blocks it.
-  systemctl stop caddy.service
-  install -o root -g root -m 644 "$tmp/Caddyfile" "$config"
+  as_dev sh -c 'umask 077; set -C; cat > "$1"' sh "$config" < "$tmp/Caddyfile"
 fi
+as_dev caddy validate --config "$config" --adapter caddyfile
+# Fixed administrator-owned service; all config parsing happens as developer.
+cat > "$tmp/business-studio-caddy.service" <<'UNIT'
+[Unit]
+Description=Business Studio Caddy (unprivileged)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=developer
+Group=developer
+WorkingDirectory=/home/developer
+Environment=HOME=/home/developer
+Environment=XDG_DATA_HOME=/home/developer/.local/share
+Environment=XDG_CONFIG_HOME=/home/developer/.config
+RuntimeDirectory=business-studio-caddy
+RuntimeDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+UMask=0077
+ExecStart=/usr/bin/caddy run --config /home/developer/.config/business-studio/caddy/Caddyfile --adapter caddyfile
+ExecReload=/usr/bin/caddy reload --config /home/developer/.config/business-studio/caddy/Caddyfile --adapter caddyfile --address unix//run/business-studio-caddy/admin.sock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+unit=/etc/systemd/system/business-studio-caddy.service
+[[ ! -L $unit ]] || die 'Unexpected unit symlink.'
+if [[ -e $unit ]]; then
+  cmp -s "$tmp/business-studio-caddy.service" "$unit" || die 'Existing service differs.'
+else
+  install -o root -g root -m 644 "$tmp/business-studio-caddy.service" "$unit"
+fi
+systemctl daemon-reload
 
 # publicUrl and corsOrigins are native HAPI settings. Do not copy or print secrets.
 # On first setup only, restart the local services before exposing the new origin.
@@ -173,25 +235,20 @@ done
 [[ $(ss -H -ltn 'sport = :3006' | awk '{print $4}') == 127.0.0.1:3006 ]] || die 'Неверный адрес Hub.'
 ufw allow 80/tcp
 ufw allow 443/tcp
-systemctl enable --now caddy.service
+systemctl enable --now business-studio-caddy.service
 # Verify the permissioned admin endpoint, including the packaged reload command.
 check_caddy_admin() {
-  local socket=/var/lib/caddy/admin.sock
-  [[ -S $socket && ! -L $socket ]] || die 'Административный Unix-сокет Caddy отсутствует.'
-  [[ $(stat -c '%a:%U:%G' "$socket") == 600:caddy:caddy ]] || die 'Неверные права административного сокета.'
-  [[ -z $(ss -H -ltn 'sport = :2019') ]] || die 'TCP-порт Admin API Caddy открыт.'
-  [[ $(curl --noproxy '*' --unix-socket "$socket" --max-time 5 -fsS -o /dev/null -w '%{http_code}' http://localhost/config/) == 200 ]] || die 'Admin API недоступен root.'
-  if as_dev test -x /var/lib/caddy; then
-    die 'developer имеет доступ к каталогу Caddy.'
-  fi
-  if as_dev curl --noproxy '*' --unix-socket "$socket" --max-time 5 -s -o /dev/null http://localhost/config/; then
-    die 'developer может подключиться к Admin API Caddy.'
-  fi
+  [[ -S $socket && ! -L $socket ]] || die 'Административный Unix-сокет отсутствует.'
+  [[ $(stat -c '%a:%U:%G' "$socket") == 600:developer:developer ]] || die 'Неверные права административного сокета.'
+  [[ $(stat -c '%a:%U:%G' "$(dirname "$socket")") == 700:developer:developer ]] || die 'Неверные права каталога сокета.'
+  [[ -z $(ss -H -ltn 'sport = :2019') ]] || die 'TCP Admin API доступен.'
+  [[ $(as_dev curl --noproxy '*' --unix-socket "$socket" --max-time 5 -fsS -o /dev/null -w '%{http_code}' http://localhost/config/) == 200 ]] || die 'Admin API недоступен developer.'
+  [[ $(systemctl show business-studio-caddy.service -p User --value) == developer ]] || die 'Caddy запущен с неожиданным пользователем.'
 }
 check_caddy_admin
-systemctl reload caddy.service
+as_dev caddy reload --config "$config" --adapter caddyfile --address unix//run/business-studio-caddy/admin.sock
 check_caddy_admin
-printf '%s\n' 'Caddy Admin API: защищенный Unix-сокет; штатный reload проверен.'
+printf '%s\n' 'Caddy: non-root, защищённый Unix Admin API, reload от developer проверен.'
 printf 'Caddy: %s\n' "$(caddy version)"
 # Certificate issuance happens asynchronously inside Caddy, not in this chat.
 # Bound readiness checks; never use curl -k or send secrets over HTTP.
@@ -246,8 +303,8 @@ if status!=200 or not json.loads(data)["machines"]:
     raise SystemExit("Runner unavailable through HTTPS")
 print("HTTPS authentication and machine API: OK")
 PY
-systemctl is-active caddy.service
-systemctl is-enabled caddy.service
+systemctl is-active business-studio-caddy.service
+systemctl is-enabled business-studio-caddy.service
 ufw status verbose
 printf 'Business Studio: %s\n' "$origin"
-printf '%s\n' 'Сертификат и API проверены с VPS. Проверьте браузер на внешнем устройстве; renewal и WebSocket/SSE ещё не испытаны.'
+printf '%s\n' 'Сертификат и API проверены с VPS. Новая комбинация компонентов требует чистой приёмки.'
