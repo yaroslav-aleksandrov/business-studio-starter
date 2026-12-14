@@ -2,7 +2,7 @@
 
 Self-hosted AI development workspace for entrepreneurs.
 
-Ветка hapi-rebuild — новая архитектура HAPI. Не готова к эксплуатации. Предыдущий прототип CloudCLI остаётся в main.
+Ветка experiment/rootless — целевая архитектура, окончательно выбранная владельцем 2026-12-14: HAPI + Codex + GitHub + Rootless Docker / Compose + Caddy. Coolify исключён. [Архитектура размещения](docs/app-deployment.md), [проверенные результаты и оставшиеся задачи](docs/rootless-experiment.md). Публичная интеграция и включение Rootless Docker в единый установщик ещё не завершены. Не считать текущий --install полноценным установщиком новой архитектуры. Предыдущие эксперименты сохраняются в истории и отдельных ветках.
 
 ## Единая установка (экспериментальная)
 
