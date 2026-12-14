@@ -19,7 +19,7 @@ $key = Join-Path $sshDir "business-studio-$ip-ed25519"
 $pubPath = "$key.pub"
 $new = $false
 if (!(Test-Path -LiteralPath $key) -and !(Test-Path -LiteralPath $pubPath)) {
-    Write-Host 'Создаём ключ для этого сервера. В Enter passphrase придумайте пароль ключа и повторите. Он останется у вас.'
+    Write-Host 'Создаём ключ для этого сервера. При Enter passphrase можно дважды нажать Enter: дополнительный пароль не обязателен. Если хотите защитить ключ отдельным паролем, введите его и повторите.'
     & $keygenExe -t ed25519 -a 64 -f $key -C business-studio
     if ($LASTEXITCODE -ne 0) { Stop-Install 'Не удалось создать ключ.' }
     $new = $true
@@ -36,7 +36,7 @@ $keyopts = @('-i',$key,'-o','IdentitiesOnly=yes','-o','PreferredAuthentications=
 $target = "root@$ip"
 $connected = $false
 if (!$new) {
-    Write-Host 'Проверяем существующий ключ. При запросе введите его пароль.'
+    Write-Host 'Проверяем существующий ключ. Если ранее установили пароль для ключа, введите его при запросе.'
     & $sshExe @common @keyopts -T $target 'id -u | grep -qx 0'
     $connected = ($LASTEXITCODE -eq 0)
 }

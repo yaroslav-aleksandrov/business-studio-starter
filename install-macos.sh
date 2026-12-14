@@ -18,7 +18,7 @@ chmod 700 "$HOME/.ssh"
 key="$HOME/.ssh/business-studio-$ip-ed25519"
 new=0
 if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
-  printf '%s\n' 'Создаём ключ для этого сервера. В Enter passphrase придумайте пароль ключа, затем повторите. Он останется у вас.'
+  printf '%s\n' 'Создаём ключ для этого сервера. При Enter passphrase можно дважды нажать Enter: дополнительный пароль не обязателен. Если хотите защитить ключ отдельным паролем, введите его и повторите.'
   ssh-keygen -t ed25519 -a 64 -f "$key" -C business-studio
   new=1
 fi
@@ -32,7 +32,7 @@ keyopts=(-i "$key" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -
 keyssh() { ssh "${common[@]}" "${keyopts[@]}" "$@"; }
 connected=0
 if [[ $new == 0 ]]; then
-  printf '%s\n' 'Проверяем существующий ключ. При запросе введите его пароль.'
+  printf '%s\n' 'Проверяем существующий ключ. Если ранее установили пароль для ключа, введите его при запросе.'
   if keyssh -T "root@$ip" 'id -u | grep -qx 0'; then connected=1; fi
 fi
 if [[ $connected == 0 ]]; then
