@@ -1,0 +1,20 @@
+[Unit]
+Description=HAPI Runner (Business Studio)
+Wants=hapi-hub.service
+After=network.target hapi-hub.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/developer/projects
+Environment=PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin
+Environment=HAPI_HOME=/home/developer/.hapi
+Environment=HAPI_API_URL=http://127.0.0.1:3006
+Environment=HAPI_RUNNER_SUPERVISED=1
+UMask=0077
+KillMode=process
+ExecStart=/home/developer/.local/lib/node_modules/@twsxtd/hapi-linux-x64/bin/hapi runner start-sync --workspace-root /home/developer/projects
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

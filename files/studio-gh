@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set +x
+set -Eeuo pipefail
+umask 077
+[[ $(id -un) == developer && $HOME == /home/developer ]] || { echo 'studio-gh: only developer' >&2; exit 1; }
+file="$HOME/.config/business-studio/github-token"
+[[ -f $file && ! -L $file && $(stat -c '%u:%a' "$file") == "$(id -u):600" ]] || { echo 'studio-gh: token missing or invalid permissions' >&2; exit 1; }
+IFS= read -r GH_TOKEN < "$file"
+[[ $GH_TOKEN =~ ^github_pat_[[:alnum:]_]+$ ]] || { echo 'studio-gh: invalid token format' >&2; exit 1; }
+unset GH_DEBUG GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+export GH_TOKEN GH_HOST=github.com GH_PROMPT_DISABLED=1
+exec /usr/bin/gh "$@"

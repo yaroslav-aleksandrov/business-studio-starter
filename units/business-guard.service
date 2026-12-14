@@ -1,0 +1,10 @@
+[Unit]
+Description=Business Studio ingress
+Before=business-studio-caddy.service
+After=nftables.service
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/business-studio/firewall.nft
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

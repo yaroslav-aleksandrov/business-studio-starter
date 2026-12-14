@@ -1,0 +1,14 @@
+add table inet studio_guard
+flush table inet studio_guard
+table inet studio_guard {
+ chain input {
+  type filter hook input priority -10; policy drop;
+  iifname "lo" accept
+  ct state established,related accept
+  meta l4proto { icmp, ipv6-icmp } accept
+  udp sport 67 udp dport 68 accept
+  udp sport 547 udp dport 546 accept
+  tcp dport { @SSH@, 80, 443 } accept
+  udp dport 443 accept
+ }
+}

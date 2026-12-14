@@ -1,0 +1,5 @@
+{
+	admin unix//run/user/@UID@/business-studio-caddy.sock
+	skip_install_trust
+}
+import /home/developer/.config/business-studio-caddy/routes/*.caddy

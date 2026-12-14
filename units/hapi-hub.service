@@ -1,0 +1,18 @@
+[Unit]
+Description=HAPI Hub (Business Studio)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/developer
+Environment=PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin
+Environment=HAPI_HOME=/home/developer/.hapi
+Environment=HAPI_ANDROID_PUSH=off
+Environment=HAPI_IOS_PUSH=off
+UMask=0077
+ExecStart=/home/developer/.local/bin/hapi hub --no-relay --host 127.0.0.1 --port 3006
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

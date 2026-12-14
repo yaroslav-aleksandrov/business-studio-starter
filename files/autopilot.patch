@@ -1,0 +1,20 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,6 +1,5 @@
+ ---
+ name: autopilot
+-description: Builds an app, site, bot, or feature end-to-end from a dictated idea — requirements, briefing, spec, tickets, subagents, review, acceptance — with a live dashboard, for users who expect a finished result without reviewing specs or code. Starts only on /autopilot; a bare /autopilot resumes an interrupted run.
+-disable-model-invocation: true
++description: Builds an app, site, bot, or feature end-to-end from a dictated idea — requirements, briefing, spec, tickets, subagents, review, acceptance — with a live dashboard, for users who expect a finished result without reviewing specs or code. Start on explicit build authorization, including natural-language acceptance of a proposed build (Да, начинай), or an explicit $autopilot or /autopilot invocation. Never start for discussion alone.
+ argument-hint: "[full|semi|interview|manual] [strict|deep] что нужно построить или путь к brief.md"
+ metadata:
+@@ -127,4 +126,9 @@
+ 5. **The orchestrator does not write the project's code.** Its keyboard reaches `.autopilot/`, the memory files, `.gitignore`, `.env.example` and git; everything else goes to a subagent (`phases/5-subagents.md`).
+ 
++## Activation in Codex
++
++Require clear authorization to implement the specific build. An affirmative reply to a build offer suffices. Discussion, approval of an idea alone, quoted commands, and requests about the skill do not authorize a run. If ambiguous, clarify before Phase 0.
++On authorization, read this skill and start the standard cycle at Phase 0 immediately. Treat `$autopilot` as `/autopilot`, including bare resume. For natural language, use the user's original task and approved amendments from this conversation as the arguments to `/autopilot`, preserving mode, depth and redaction rules. A short confirmation is not the brief or a bare resume.
++
+ ## When to use it
+ 

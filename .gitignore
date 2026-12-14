@@ -1,0 +1,9 @@
+.env*
+*.db*
+*.pem
+*.key
+settings.json
+auth.json
+github-token
+node_modules/
+__pycache__/

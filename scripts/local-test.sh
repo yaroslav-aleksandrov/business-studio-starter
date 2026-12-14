@@ -1,52 +1,24 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-[[ $EUID == 0 ]]
-id developer >/dev/null
-unit=/etc/systemd/system/business-studio.service
-[[ ! -e "$unit" ]] || { echo 'Service already exists; inspect before replacing'; exit 1; }
-[[ -z $(ss -Hlt 'sport = :3001') ]] || { echo 'Port 3001 occupied'; exit 1; }
-# Enforce loopback at the network layer before starting the backend.
-command -v nft >/dev/null || { apt-get update; apt-get install -y nftables; }
-if ! nft list table inet studio_guard >/dev/null 2>&1; then
- nft -f - <<'NFT'
-table inet studio_guard {
- chain input {
-  type filter hook input priority -150; policy accept;
-  iifname != "lo" tcp dport 3001 drop
- }
-}
-NFT
-else
- echo 'Existing studio_guard table; inspect manually'; exit 1
-fi
-cat > "$unit" <<'UNIT'
-[Unit]
-Description=Business Studio local test
-After=network.target
-[Service]
-User=developer
-Group=developer
-WorkingDirectory=/home/developer/projects
-Environment=HOME=/home/developer
-Environment=HOST=127.0.0.1
-Environment=SERVER_PORT=3001
-Environment=PATH=/home/developer/.local/node_modules/.bin:/opt/business-node/bin:/usr/bin:/bin
-ExecStart=/home/developer/.local/node_modules/.bin/cloudcli start
-Restart=no
-NoNewPrivileges=true
-UMask=0077
-UNIT
-chmod 644 "$unit"
-systemctl daemon-reload
-systemctl start business-studio
-for i in $(seq 1 30); do
- if curl -fsS --max-time 2 http://127.0.0.1:3001/ >/dev/null; then
-  ss -lntp 'sport = :3001'
-  echo 'Local test ready. Use SSH tunnel. Service not enabled at boot.'
-  exit 0
- fi
- sleep 1
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+for file in setup.sh scripts/*.sh files/studio-gh; do bash -n "$file"; done
+source scripts/common.sh
+valid_domain studio.example.org
+for d in 'a;id' 'bad/domain' 'a..test' localhost '127.0.0.1' '-evil.test'; do
+    if valid_domain "$d"; then die "bad domain accepted"; fi
 done
-systemctl stop business-studio
-echo 'Backend failed readiness check; inspect journalctl -u business-studio' >&2
-exit 1
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export HOME=$tmp XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data
+python3 scripts/settings.py studio.example.org
+cp "$tmp/.hapi/settings.json" "$tmp/before"
+python3 scripts/settings.py studio.example.org
+if python3 scripts/settings.py other.example.org 2>/dev/null; then exit 1; fi
+cmp "$tmp/before" "$tmp/.hapi/settings.json"
+[[ $(stat -c %a "$tmp/before") == 600 ]]
+for _ in 1 2; do bash scripts/skill.sh "$PWD/files" "${1:-https://github.com/nick-vels/skills.git}"; done
+sed "s|/home/developer/.config/business-studio-caddy|$tmp|g;s/@UID@/1234/g" files/Caddyfile.in > "$tmp/Caddyfile"
+mkdir "$tmp/routes"
+printf 'studio.example.org {\n\treverse_proxy 127.0.0.1:3006\n}\n' > "$tmp/routes/studio.caddy"
+caddy validate --config "$tmp/Caddyfile" --adapter caddyfile
+echo 'Локальные проверки пройдены'
