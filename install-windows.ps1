@@ -79,43 +79,7 @@ function Save-Diagnostic([int]$Code) {
     try {
         $raw = & $sshExe @common @keyopts -o BatchMode=yes -T $target 'cd /root/business-studio-starter && bash setup.sh --install-report' 2>$null
         $result = $LASTEXITCODE
-        $lines += @($raw | Where-Object { $_ -cmatch '^(Business Studio RC2 diagnostic|commit=([0-9a-f]{40}|unknown)|stage=(system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|not-started-or-unknown)|worker_exit=([0-9]{1,3}|unknown)|session_service=(active|activating|deactivating|inactive|failed|unknown)|last_error_stage=(preparation|system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|unknown)|last_error_code=([0-9]{1,3}|unknown)|(git|tmux|node|docker|gh|caddy|codex|hapi|AGENTS[.]md)=(present|not-in-system-path|not-found))
-    } catch { $lines += 'server_report=unavailable' }
-    Set-Content -LiteralPath $file -Value $lines -Encoding UTF8
-    Write-Host "Диагностика: $file"
-}
-while ($true) {
-    & $sshExe @common @keyopts -tt $target $remote
-    $rc = $LASTEXITCODE
-    if ($rc -eq 0) { Write-Host 'Установочные этапы завершены.'; exit 0 }
-    elseif ($rc -eq 75) {
-        if ($rebootSeen) { Stop-Install 'Сервер повторно запросил перезагрузку. Проверьте консоль; затем повторите запуск.' }
-        $rebootSeen = $true
-        Write-Host 'Сервер перезагружается. Подключение будет восстановлено автоматически.'
-        Start-Sleep -Seconds 25
-        $ready = $false
-        for ($i=0; $i -lt 60; $i++) {
-            if (Test-SshPort) { $ready=$true; break }
-            Start-Sleep -Seconds 3
-        }
-        if (!$ready) { Save-Diagnostic 75; Stop-Install 'Сервер не ответил. Проверьте панель; повторите эту программу.' }
-    }
-    elseif ($rc -eq 76) {
-        if ($verifySeen) { Stop-Install 'Повторный запрос проверки подключения; остановка.' }
-        $verifySeen = $true
-        Write-Host 'Создаём новое защищённое подключение.'
-    }
-    elseif ($rc -eq 77) { Write-Host 'Сессия сохранена. Запустите эту же программу для продолжения.'; exit 0 }
-    elseif ($rc -eq 78 -or $rc -eq 255) {
-        if ($retryCount -ge 3) { Save-Diagnostic $rc; Stop-Install 'Связь не восстановилась. Повторите ту же команду позже. Не переустанавливайте сервер.' }
-        $delay = @(5,15,30)[$retryCount]
-        $retryCount++
-        Write-Host "Восстановление соединения: попытка $retryCount из 3 через $delay секунд."
-        Start-Sleep -Seconds $delay
-    }
-    else { Save-Diagnostic $rc; Stop-Install "Установка остановилась (код $rc). Не переустанавливайте VPS; передайте диагностический файл и повторите эту программу." }
-}
- })
+        $lines += @($raw | Where-Object { $_ -cmatch '^(Business Studio RC2 diagnostic|commit=([0-9a-f]{40}|unknown)|stage=(system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|not-started-or-unknown)|worker_exit=([0-9]{1,3}|unknown)|session_service=(active|activating|deactivating|inactive|failed|unknown)|last_error_stage=(preparation|system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|unknown)|last_error_code=([0-9]{1,3}|unknown)|(git|tmux|node|docker|gh|caddy|codex|hapi|AGENTS[.]md)=(present|not-in-system-path|not-found))$' })
         if ($result -ne 0) { $lines += 'server_report=unavailable' }
     } catch { $lines += 'server_report=unavailable' }
     Set-Content -LiteralPath $file -Value $lines -Encoding UTF8

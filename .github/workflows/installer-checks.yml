@@ -45,5 +45,5 @@ jobs:
           $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-windows.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; exit 1 }
+          if ($errors.Count -gt 0) { $errors | Format-List Message,Extent | Out-String | Write-Host; exit 1 }
           Write-Host 'PowerShell syntax: PASS'
