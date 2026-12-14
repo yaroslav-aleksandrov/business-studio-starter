@@ -51,7 +51,7 @@ for file in "$progress" "$bootfile"; do
 done
 if [[ ! -e $progress ]]; then
   # Do not silently adopt our existing manually installed pilot or other services.
-  if id developer >/dev/null 2>&1 || [[ -e /home/developer || -e $state/developer-created || -e /opt/business-node || -e /etc/caddy/Caddyfile ]] || command -v caddy >/dev/null; then
+  if id developer >/dev/null 2>&1 || [[ -e /home/developer || -e $state/developer-created || -e /opt/business-node || -e /etc/caddy/Caddyfile ]] || command -v caddy >/dev/null || command -v docker >/dev/null || command -v dockerd >/dev/null || [[ -n $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]; then
     die 'Обнаружена существующая среда. --install только для нового выделенного VPS; используйте отдельные этапы для обслуживания.'
   fi
   step --system-check
