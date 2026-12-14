@@ -33,9 +33,13 @@ if pid <= 1 or pid != state["pid"] or not pathlib.Path(f"/proc/{pid}/exe").samef
     raise SystemExit("Runner PID mismatch")
 PY
 echo 'PASS Runner PID and restart count'
-as_dev cmp -s /home/developer/.codex/AGENTS.md - < "$base/methodology/AGENTS.md" || die 'Глобальные правила отличаются от комплекта v0.5.'
-as_dev sha256sum --check --status <<< 'c2eb3a02457d93d3a3ddec08a7a0c77e8ceba65a277ae25e229bdd14f1173e29  /home/developer/.agents/skills/autopilot/SKILL.md'
-echo 'PASS AGENTS.md v0.5 and Autopilot activation'
+as_dev test ! -e /home/developer/.codex/AGENTS.override.md && as_dev test ! -L /home/developer/.codex/AGENTS.override.md || die 'Глобальные правила перекрыты AGENTS.override.md.'
+as_dev cmp -s /home/developer/.codex/AGENTS.md - < "$base/methodology/AGENTS.md" || die 'Глобальные правила отличаются от установленного комплекта.'
+as_dev cmp -s /home/developer/.agents/autopilot.LICENSE - < "$base/methodology/autopilot.LICENSE" || die 'Отсутствует или изменена лицензия Autopilot.'
+source "$base/scripts/methodology.sh"
+actual=$(as_dev bash -euc "$(declare -f skill_hash); skill_hash /home/developer/.agents/skills/autopilot")
+[[ $actual == f9ffa608917ca91cc6d74cd984dfe6892386938dd175f33f490be109c822b3c5 ]] || die 'Комплект Autopilot отличается от проверенного.'
+echo 'PASS AGENTS.md v0.6, complete Autopilot tree and license'
 for unit in docker.service docker.socket containerd.service caddy.service; do
   [[ $(systemctl is-enabled "$unit" 2>/dev/null || true) == masked ]] || die "$unit не замаскирована."
   if systemctl is-active --quiet "$unit"; then die "$unit активна."; fi

@@ -25,6 +25,7 @@ install_rules() {
       case "$current_hash" in
         2495891d57034df3c548577cd9cf7631c58f9ced) previous=v0.1 ;;
         01cba92e3a03a4696fad9d378e392bb5916c79e8|09713665eff54351d7b088de4a7611ce5404c67e) previous=v0.2 ;;
+        4d7a6338820182897b73006ed5f62950e0b71b32) previous=v0.5 ;;
         *)
         echo "Существующий AGENTS.md отличается от известных редакций; не перезаписан." >&2
         exit 1 ;;
@@ -36,7 +37,7 @@ install_rules() {
         exit 1
       fi
       mv -T -- "$tmp" "$target"
-      echo "Business Studio: инструкции обновлены до v0.5. Резервная копия: $backup"
+      echo "Business Studio: инструкции обновлены до v0.6. Резервная копия: $backup"
     fi
   else
     ln -T -- "$tmp" "$target"
@@ -77,6 +78,7 @@ install_skill() (
   git init -q "$tmp/repo"
   GIT_TERMINAL_PROMPT=0 git -C "$tmp/repo" fetch -q --depth=1 https://github.com/nick-vels/skills.git "$rev"
   [[ $(git -C "$tmp/repo" rev-parse "$rev:skills/autopilot") == a3d95b0f416446610720f649f9542ef2088a216a ]]
+  [[ $(git -C "$tmp/repo" rev-parse "$rev:LICENSE") == 458ef26fd8944d6b4c0bb19ea374e5eb858f12ac ]]
   mkdir "$tmp/skill"
   git -C "$tmp/repo" archive "$rev:skills/autopilot" | tar -x --exclude='*/__pycache__' -C "$tmp/skill"
   (cd "$tmp/skill" && git apply --check "$tmp/activation.patch" && git apply "$tmp/activation.patch")
@@ -86,15 +88,36 @@ install_skill() (
   echo "Autopilot 2.2.3 установлен, патч активации проверен."
 )
 
+# Preserve the upstream copyright and license in the installed distribution.
+install_license() (
+  set -euo pipefail
+  umask 077
+  dir="$HOME/.agents"
+  [[ -d $dir && ! -L $dir && -O $dir ]]
+  target="$dir/autopilot.LICENSE"
+  tmp=$(mktemp "$dir/.autopilot-license.XXXXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  cat > "$tmp"
+  [[ $(git hash-object --no-filters -- "$tmp") == 458ef26fd8944d6b4c0bb19ea374e5eb858f12ac ]]
+  if [[ -e $target || -L $target ]]; then
+    [[ -f $target && ! -L $target && -O $target ]] && cmp -s -- "$tmp" "$target" ||
+      { echo "Неизвестный файл лицензии Autopilot; не изменён." >&2; exit 1; }
+  else
+    ln -T -- "$tmp" "$target"
+  fi
+  echo "Autopilot: лицензия MIT сохранена."
+)
+
 # Source only the unprivileged functions in the isolated regression test.
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 && $# == 0 ]] || die 'Запустите от root без аргументов.'
 [[ -f /var/lib/business-studio/developer-created && $(id -u developer) != 0 && $(id -Gn developer) == developer ]] || die 'Сначала настройте developer.'
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-[[ -s $base/methodology/AGENTS.md && -s $base/methodology/autopilot.patch ]] || die 'Неполный комплект методологии.'
+[[ -s $base/methodology/AGENTS.md && -s $base/methodology/autopilot.patch && -s $base/methodology/autopilot.LICENSE ]] || die 'Неполный комплект методологии.'
 cd /
 dev=(runuser -u developer -- env -i HOME=/home/developer PATH=/usr/bin:/bin LANG=C.UTF-8 bash -euc)
 "${dev[@]}" "$(declare -f install_rules); install_rules" < "$base/methodology/AGENTS.md"
 "${dev[@]}" "$(declare -f skill_hash install_skill); install_skill" < "$base/methodology/autopilot.patch"
+"${dev[@]}" "$(declare -f install_license); install_license" < "$base/methodology/autopilot.LICENSE"
 printf '%s\n' 'Проверьте применение в новой сессии HAPI. Службы не перезапускались.'

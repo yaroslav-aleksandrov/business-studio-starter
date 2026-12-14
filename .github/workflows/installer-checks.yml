@@ -21,6 +21,9 @@ jobs:
           python3 scripts/check-heredocs.py
       - name: Dispatch help
         run: bash setup.sh --help
+      - name: Isolated methodology install and regression checks
+        timeout-minutes: 5
+        run: bash scripts/test-methodology.sh
 
   windows-syntax:
     runs-on: windows-latest

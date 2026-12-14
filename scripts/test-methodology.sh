@@ -38,6 +38,14 @@ export GIT_ALLOW_PROTOCOL=''
 skill "$patch"
 dir=$HOME/.agents/skills/autopilot
 (cd "$dir" && git apply --reverse --check "$patch")
+license() { bash -euc "$(declare -f install_license); install_license" < "$base/methodology/autopilot.LICENSE"; }
+license
+license
+cmp "$HOME/.agents/autopilot.LICENSE" "$base/methodology/autopilot.LICENSE"
+[[ $(stat -c %a "$HOME/.agents/autopilot.LICENSE") == 600 ]]
+printf 'custom\n' > "$HOME/.agents/autopilot.LICENSE"
+reject license
+grep -qx custom "$HOME/.agents/autopilot.LICENSE"
 printf 'custom\n' >> "$dir/SKILL.md"
 reject skill "$patch"
 tail -1 "$dir/SKILL.md" | grep -qx custom
