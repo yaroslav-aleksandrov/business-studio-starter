@@ -99,8 +99,14 @@ if ! session_exists; then
     elif [[ -f $state/install-requested-host ]]; then
       requested=$(cat "$state/install-requested-host")
     fi
-    timeout 20s python3 "$base/scripts/validate-host.py" "$requested" "$local_ip"
-    if [[ ! -e $state/install-requested-host && ! -e $state/https-origin ]]; then
+    if ! timeout 20s python3 "$base/scripts/validate-host.py" "$requested" "$local_ip"; then
+      [[ ! -e $state/https-origin ]] || die 'HTTPS уже настраивался с этим адресом. Восстановите DNS перед продолжением.'
+      read -rp "DNS не готов. 1 — продолжить по IP $local_ip, иначе остановить: " answer
+      [[ $answer == 1 ]] || die 'Настройте DNS и повторите запуск.'
+      requested=$local_ip
+      timeout 20s python3 "$base/scripts/validate-host.py" "$requested" "$local_ip"
+    fi
+    if [[ ! -e $state/https-origin ]]; then
       tmp=$(mktemp "$state/.requested-host.XXXXXXXX")
       printf '%s\n' "$requested" > "$tmp"
       mv -T -- "$tmp" "$state/install-requested-host"

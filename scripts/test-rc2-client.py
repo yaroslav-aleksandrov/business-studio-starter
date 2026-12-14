@@ -11,7 +11,7 @@ import time
 base = pathlib.Path(__file__).resolve().parents[1]
 launcher = base / "install-macos.sh"
 
-def scenario(codes, expected, require_report=False, remembered=False, expected_urls=None):
+def scenario(codes, expected, require_report=False, remembered=False, expected_urls=None, domain=False, change=False):
     with tempfile.TemporaryDirectory(prefix="studio-client-") as folder:
         root = pathlib.Path(folder)
         home = root / "home"
@@ -31,6 +31,7 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
         ssh.write_text(
             '#!/bin/bash\n'
             'if [[ "$*" == *"id -u | grep"* ]]; then exit 0; fi\n'
+            'if [[ "$*" == *"--address-info"* ]]; then echo "$MOCK_ADDRESS"; exit 0; fi\n'
             'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; echo "UNEXPECTED_SYNTHETIC_SECRET"; exit 0; fi\n'
             '[[ "$*" == *"StrictHostKeyChecking=yes"* ]] || exit 99\n'
             'n=$(cat "$MOCK_STATE"); n=$((n+1)); echo "$n" > "$MOCK_STATE"\n'
@@ -42,6 +43,9 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
             path.write_text("#!/bin/sh\nexit 0\n")
             path.chmod(0o755)
         ssh.chmod(0o755)
+        resolver = bindir / "dig"
+        resolver.write_text("#!/bin/sh\necho 203.0.113.10\n")
+        resolver.chmod(0o755)
         opener = bindir / "open"
         opener.write_text('#!/bin/sh\nprintf "%s\\n" "$1" >> "$MOCK_OPENED"\n')
         opener.chmod(0o755)
@@ -49,9 +53,9 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
         if pid == 0:
             os.environ.update(HOME=str(home), PATH=f"{bindir}:{os.environ['PATH']}",
                               MOCK_STATE=str(state), MOCK_CODES=",".join(map(str, codes)),
-                              MOCK_OPENED=str(opened), TERM="xterm")
-            os.execvp("bash", ["bash", str(launcher)])
-        os.write(fd, b"\n1\n" if remembered else b"203.0.113.10\n1\n")
+                              MOCK_OPENED=str(opened), MOCK_ADDRESS="studio.example.org" if domain else "203.0.113.10", TERM="xterm")
+            os.execvp("bash", ["bash", str(launcher)] + (["--change-address"] if change else []))
+        os.write(fd, b"\n1\n" if remembered else (b"studio.example.org\n1\n" if domain else b"203.0.113.10\n1\n"))
         output = b""
         deadline = time.monotonic() + 15
         status = None
@@ -91,6 +95,8 @@ scenario([79, 80, 0], 0, expected_urls=[
     "https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=none&contents=write&repository_creation=write",
     "https://203.0.113.10",
 ])
+scenario([0], 0, domain=True, expected_urls=["https://studio.example.org"])
+scenario([0], 0, domain=True, remembered=True, change=True, expected_urls=["https://studio.example.org"])
 scenario([79, 79], 1, expected_urls=["https://auth.openai.com/codex/device"])
 scenario([75, 0], 0)
 scenario([76, 0], 0)
