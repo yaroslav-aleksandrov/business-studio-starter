@@ -73,13 +73,19 @@ if ! session_exists; then
   # Only an idle installer may receive forward-compatible fixes.
   # Never update an installed system or replace code while its worker is alive.
   mode=${BUSINESS_STUDIO_SESSION_MODE:-install}
+  if [[ -f $state/address-change-pending && ! -L $state/address-change-pending ]]; then mode=change; fi
   case "$mode" in install|change) ;; *) die 'Неизвестный режим.' ;; esac
   if [[ $mode == change && $(cat "$state/install-progress" 2>/dev/null || true) != complete ]]; then
     die 'Сначала завершите первоначальную установку.'
   fi
   if [[ $(cat "$state/install-progress" 2>/dev/null || true) != complete || $mode == change ]]; then
-    update_checkout refs/heads/release/rootless-installer-rc2 ||
-      die 'Несовместимая версия или изменённые файлы установщика; автоматическое обновление отменено.'
+    if [[ -f $state/address-change-pending ]]; then
+      echo 'Сначала восстанавливаем незавершённую смену адреса без обновления кода.'
+    else
+      update_checkout refs/heads/release/rootless-installer-rc2 ||
+        die 'Несовместимая версия или изменённые файлы установщика; автоматическое обновление отменено.'
+    fi
+
   fi
   # An existing initial address remains stable across reconnects; the first
   # confirmed HTTPS marker is never overwritten by another launcher.

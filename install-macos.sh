@@ -29,7 +29,7 @@ valid_ipv4() {
   for part in "$a" "$b" "$c" "$d"; do (( part <= 255 )) || return 1; done
 }
 valid_domain() {
-  [[ $1 == *.* && ${#1} -le 253 && ! $1 =~ ^[0-9.]+$ ]] || return 1
+  [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ && ${#1} -le 253 && ! $1 =~ ^[0-9.]+$ ]] || return 1
   local label
   local -a labels
   IFS=. read -ra labels <<< "$1"
