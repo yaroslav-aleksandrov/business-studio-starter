@@ -21,10 +21,8 @@ source "$base/scripts/session-common.sh"
 case "${1:---attach}" in
   --worker)
     # This process is in the independent systemd service, not in the SSH login scope.
-    rc=0
-    bash "$base/setup.sh" --install-managed || rc=$?
-    write_result "$rc"
-    exit "$rc"
+    run_worker bash "$base/setup.sh" --install-managed
+    exit $?
     ;;
   --supervise)
     [[ $# == 2 ]] || die 'Не передан контекст SSH.'

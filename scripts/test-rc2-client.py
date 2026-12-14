@@ -28,7 +28,7 @@ def scenario(codes, expected, require_report=False):
         ssh.write_text(
             '#!/bin/bash\n'
             'if [[ "$*" == *"id -u | grep"* ]]; then exit 0; fi\n'
-            'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; exit 0; fi\n'
+            'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; echo "UNEXPECTED_SYNTHETIC_SECRET"; exit 0; fi\n'
             '[[ "$*" == *"StrictHostKeyChecking=yes"* ]] || exit 99\n'
             'n=$(cat "$MOCK_STATE"); n=$((n+1)); echo "$n" > "$MOCK_STATE"\n'
             'IFS=, read -ra codes <<< "$MOCK_CODES"\n'
@@ -64,6 +64,7 @@ def scenario(codes, expected, require_report=False):
             if require_report:
                 report = (home / "business-studio-diagnostic.txt").read_text()
                 assert "client_exit=255" in report and "stage=runtime" in report
+                assert "UNEXPECTED_SYNTHETIC_SECRET" not in report
             else:
                 assert not (home / "business-studio-diagnostic.txt").exists()
         finally:
@@ -74,7 +75,9 @@ def scenario(codes, expected, require_report=False):
                 os.waitpid(pid, 0)
 
 scenario([255, 255, 0], 0)
+scenario([75, 0], 0)
 scenario([76, 0], 0)
+scenario([78, 0], 0)
 scenario([77], 0)
 scenario([255, 255, 255, 255], 1, True)
 print("PASS launcher bounded reconnect, security handoff, detach and safe diagnostics")

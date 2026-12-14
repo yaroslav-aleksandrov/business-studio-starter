@@ -31,6 +31,9 @@ jobs:
           bash scripts/test-rc2.sh
           python3 scripts/test-rc2-tmux.py
           python3 scripts/test-rc2-client.py
+      - name: RC2 isolated transient systemd service recovery
+        timeout-minutes: 3
+        run: sudo bash scripts/test-rc2-systemd.sh
 
   windows-syntax:
     runs-on: windows-latest

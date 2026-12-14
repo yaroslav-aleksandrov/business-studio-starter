@@ -82,3 +82,34 @@ with tempfile.TemporaryDirectory(prefix="studio-rc2-") as directory:
         if supervisor.poll() is None:
             supervisor.terminate()
             supervisor.wait(timeout=10)
+
+# A successful finish must remain visible until the owner acknowledges it.
+with tempfile.TemporaryDirectory(prefix="studio-rc2-final-") as directory:
+    run = pathlib.Path(directory)
+    sock = run / "tmux.sock"
+    worker = run / "worker.sh"
+    worker.write_text(
+        'set -euo pipefail\nsource "$1"\nrun=$2\n'
+        'run_worker bash -c "echo synthetic-final; touch $run/ready"\n'
+    )
+    command = f"exec bash {worker} {common} {run}"
+    supervisor = subprocess.Popen(
+        ["bash", "-c",
+         'set -euo pipefail; source "$1"; run=$2; sock="$run/tmux.sock"; supervise_session "$3"',
+         "bash", str(common), str(run), command],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        env={**os.environ, "TERM": "xterm", "TMUX": ""}
+    )
+    try:
+        wait(lambda: (run / "ready").exists(), "final worker not ready")
+        assert not (run / "result").exists()
+        assert supervisor.poll() is None
+        subprocess.run(["tmux", "-S", str(sock), "send-keys", "-t", "install:0.0", "Enter"], check=True)
+        assert supervisor.wait(timeout=15) == 0
+        assert (run / "result").read_text().strip() == "0"
+        print("PASS final screen remains until explicit acknowledgement")
+    finally:
+        subprocess.run(["tmux", "-S", str(sock), "kill-server"], capture_output=True)
+        if supervisor.poll() is None:
+            supervisor.terminate()
+            supervisor.wait(timeout=10)

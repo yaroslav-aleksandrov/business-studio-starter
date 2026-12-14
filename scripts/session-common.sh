@@ -40,3 +40,17 @@ update_checkout() {
   git -c core.hooksPath=/dev/null merge --ff-only "$next" || return 2
   echo 'Совместимые исправления установщика получены.'
 }
+
+# Do not disappear into tmux's alternate screen before the owner can read
+# the final address/password or failure. Planned handoffs must stay automatic.
+run_worker() {
+  local rc=0 unused
+  "$@" || rc=$?
+  case "$rc" in
+    75|76) ;;
+    0) printf '\nСохраните адрес и пароль (если показан). Нажмите Enter для завершения.\n'; IFS= read -r unused || true ;;
+    *) printf '\nПрочитайте сообщение об ошибке. Нажмите Enter, чтобы закрыть этап и получить диагностический отчёт.\n'; IFS= read -r unused || true ;;
+  esac
+  write_result "$rc"
+  return "$rc"
+}
