@@ -3,7 +3,7 @@
 set +x
 set -Eeuo pipefail
 umask 077
-export LC_ALL=C
+export LC_ALL=C.UTF-8
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die 'Требуется root.'
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)

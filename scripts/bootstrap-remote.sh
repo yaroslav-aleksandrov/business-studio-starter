@@ -15,10 +15,38 @@ if [[ -e business-studio-starter || -L business-studio-starter ]]; then
        $(git -C business-studio-starter config --get remote.origin.url) == https://github.com/yaroslav-aleksandrov/business-studio-starter.git ]] ||
     { echo 'Existing installer is not an RC2 checkout. No automatic migration.'; exit 1; }
 fi
-if ! command -v git >/dev/null || ! command -v tmux >/dev/null; then
+# The first APT transaction also survives loss of its SSH client.
+deps_unit=business-studio-rc2-bootstrap-deps.service
+deps_busy() {
+  case "$(systemctl show "$deps_unit" -p ActiveState --value 2>/dev/null || true)" in
+    active|activating|deactivating|reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+deps_ready() {
+  local package
+  for package in git tmux; do
+    command -v "$package" >/dev/null || return 1
+    [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) == installed ]] || return 1
+  done
+}
+if deps_busy; then
+  echo 'Existing prerequisite installation is still running; reconnecting...'
+  for ((i=0;i<300;i++)); do
+    deps_busy || break
+    sleep 2
+  done
+  if deps_busy; then exit 78; fi
+fi
+if ! deps_ready; then
   echo 'Preparing the persistent installation session...'
-  apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any update </dev/null
-  apt-get -o DPkg::Lock::Timeout=300 install -y --no-remove git tmux </dev/null
+  # systemd owns the APT process, even if the SSH client or this waiter dies.
+  # The bootstrap flock is not inherited by the transient service or waiter.
+  systemd-run --quiet --wait --collect --unit="$deps_unit" --property=Type=exec \
+    --property=KillMode=control-group \
+    /bin/bash -euc 'export DEBIAN_FRONTEND=noninteractive; apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update </dev/null; apt-get -o DPkg::Lock::Timeout=300 -y --no-remove install git tmux </dev/null' 7>&- ||
+      { echo 'Prerequisite installation failed; repeat the same launcher after checking connectivity.'; exit 1; }
+  deps_ready || { echo 'Git or tmux not configured.'; exit 1; }
 fi
 if [[ ! -e business-studio-starter && ! -L business-studio-starter ]]; then
   tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX)
