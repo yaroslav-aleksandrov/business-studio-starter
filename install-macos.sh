@@ -6,7 +6,18 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ -t 0 && -t 1 ]] || die 'Запустите в обычном приложении Терминал.'
 for cmd in ssh ssh-keygen nc; do command -v "$cmd" >/dev/null || die "Не найдена стандартная команда $cmd."; done
 printf '%s\n' 'Business Studio — установка на новый VPS Ubuntu 24.04. Не используйте рабочий сервер.'
-read -rp 'IP-адрес вашего VPS: ' ip
+server_file="$HOME/business-studio-server.txt"
+last_ip=""
+if [[ -f $server_file && ! -L $server_file ]]; then
+  IFS= read -r last_ip < "$server_file" || true
+  [[ $last_ip =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || last_ip=""
+fi
+if [[ -n $last_ip ]]; then
+  read -rp "IP-адрес VPS [$last_ip]: " ip
+  ip=${ip:-$last_ip}
+else
+  read -rp 'IP-адрес вашего VPS: ' ip
+fi
 [[ $ip =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || die 'Введите IPv4, например 203.0.113.10, без https://.'
 IFS=. read -r a b c d <<< "$ip"
 for part in "$a" "$b" "$c" "$d"; do (( part <= 255 )) || die 'Некорректный IPv4.'; done
@@ -18,8 +29,13 @@ chmod 700 "$HOME/.ssh"
 key="$HOME/.ssh/business-studio-$ip-ed25519"
 new=0
 if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
-  printf '%s\n' 'Создаём ключ для этого сервера. При Enter passphrase можно дважды нажать Enter: дополнительный пароль не обязателен. Если хотите защитить ключ отдельным паролем, введите его и повторите.'
-  ssh-keygen -t ed25519 -a 64 -f "$key" -C business-studio
+  printf '%s\n' 'На личном защищённом компьютере дополнительный пароль ключа необязателен. При риске чужого доступа защитите ключ парольной фразой.'
+  read -rp 'Enter — без дополнительного пароля; 1 — защитить ключ: ' protect
+  case "$protect" in
+    '') ssh-keygen -t ed25519 -a 64 -f "$key" -C business-studio -N '' ;;
+    1) ssh-keygen -t ed25519 -a 64 -f "$key" -C business-studio ;;
+    *) die 'Выбор не распознан. Ключ не создан.' ;;
+  esac
   new=1
 fi
 [[ -f $key && ! -L $key && -f $key.pub && ! -L $key.pub ]] || die 'Ключ неполный или нестандартный; не перезаписываем.'
@@ -54,6 +70,15 @@ if [[ $connected == 0 ]]; then
   keyssh -T "root@$ip" 'id -u | grep -qx 0' || die 'Вход по ключу не подтверждён. Установка защиты не начата.'
 fi
 remote='bash <(printf %s IyEvdXNyL2Jpbi9lbnYgYmFzaAojIEFTQ0lJLW9ubHkgYm9vdHN0cmFwLCBlbWJlZGRlZCB2ZXJiYXRpbSBhcyBCYXNlNjQgaW4gYm90aCBjbGllbnQgbGF1bmNoZXJzLgojIFVzaW5nIGEgc2NyaXB0IGZpbGUgZGVzY3JpcHRvciBwcmVzZXJ2ZXMgdGhlIGludGVyYWN0aXZlIFNTSCBpbnB1dC4Kc2V0IC1FZXVvIHBpcGVmYWlsCnVtYXNrIDA3NwpleHBvcnQgREVCSUFOX0ZST05URU5EPW5vbmludGVyYWN0aXZlCltbICRFVUlEID09IDAgJiYgLXQgMCAmJiAtdCAxIF1dIHx8IHsgZWNobyAnSW50ZXJhY3RpdmUgcm9vdCBTU0ggcmVxdWlyZWQuJzsgZXhpdCAxOyB9CltbICEgLUwgL3J1bi9sb2NrL2J1c2luZXNzLXN0dWRpby1yYzItYm9vdHN0cmFwLmxvY2sgXV0KZXhlYyA3Pi9ydW4vbG9jay9idXNpbmVzcy1zdHVkaW8tcmMyLWJvb3RzdHJhcC5sb2NrCmZsb2NrIC13IDEyMCA3CmNkIC9yb290Ci4gL2V0Yy9vcy1yZWxlYXNlCltbICRJRCA9PSB1YnVudHUgJiYgJFZFUlNJT05fSUQgPT0gMjQuMDQgJiYgJCh1bmFtZSAtbSkgPT0geDg2XzY0IF1dIHx8CiAgeyBlY2hvICdSZXF1aXJlZDogVWJ1bnR1IDI0LjA0IExUUyB4ODYtNjQuJzsgZXhpdCAxOyB9CltbICQocHMgLXAgMSAtbyBjb21tPSkgPT0gc3lzdGVtZCBdXSB8fCB7IGVjaG8gJ3N5c3RlbWQgaXMgcmVxdWlyZWQuJzsgZXhpdCAxOyB9CmlmIFtbICEgLWUgL3Zhci9saWIvYnVzaW5lc3Mtc3R1ZGlvL2luc3RhbGwtcHJvZ3Jlc3MgXV07IHRoZW4KICBhdmFpbGFibGU9JChkZiAtUGsgLyB8IGF3ayAnTlI9PTIge3ByaW50ICQ0fScpCiAgW1sgJGF2YWlsYWJsZSA9fiBeWzAtOV0rJCAmJiAkYXZhaWxhYmxlIC1nZSA1MjQyODgwIF1dIHx8CiAgICB7IGVjaG8gJ0F0IGxlYXN0IDUgR2lCIGZyZWUgZGlzayBzcGFjZSBpcyByZXF1aXJlZC4nOyBleGl0IDE7IH0KICBwcmludGYgJ1NlcnZlcjogVWJ1bnR1IDI0LjA0IHg4Ni02NDsgQ1BVczogJXM7IGF2YWlsYWJsZSBkaXNrOiAlcyBLaUJcbicgIiQobnByb2MpIiAiJGF2YWlsYWJsZSIKICBpZiBbWyAtciAvcHJvYy9tZW1pbmZvIF1dOyB0aGVuIGF3ayAnL15NZW1Ub3RhbDovIHtwcmludCAiUkFNOiAiIGludCgkMi8xMDI0KSAiIE1pQiJ9JyAvcHJvYy9tZW1pbmZvOyBmaQpmaQppZiBbWyAtZSBidXNpbmVzcy1zdHVkaW8tc3RhcnRlciB8fCAtTCBidXNpbmVzcy1zdHVkaW8tc3RhcnRlciBdXTsgdGhlbgogIFtbICEgLUwgYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIgJiYgLWQgYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIgJiYgLU8gYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIgXV0gJiYKICAgIFtbICQoZ2l0IC1DIGJ1c2luZXNzLXN0dWRpby1zdGFydGVyIHN5bWJvbGljLXJlZiAtLXNob3J0IEhFQUQpID09IHJlbGVhc2Uvcm9vdGxlc3MtaW5zdGFsbGVyLXJjMiAmJgogICAgICAgJChnaXQgLUMgYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIgY29uZmlnIC0tZ2V0IHJlbW90ZS5vcmlnaW4udXJsKSA9PSBodHRwczovL2dpdGh1Yi5jb20veWFyb3NsYXYtYWxla3NhbmRyb3YvYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIuZ2l0IF1dIHx8CiAgICB7IGVjaG8gJ0V4aXN0aW5nIGluc3RhbGxlciBpcyBub3QgYW4gUkMyIGNoZWNrb3V0LiBObyBhdXRvbWF0aWMgbWlncmF0aW9uLic7IGV4aXQgMTsgfQpmaQojIFRoZSBmaXJzdCBBUFQgdHJhbnNhY3Rpb24gYWxzbyBzdXJ2aXZlcyBsb3NzIG9mIGl0cyBTU0ggY2xpZW50LgpkZXBzX3VuaXQ9YnVzaW5lc3Mtc3R1ZGlvLXJjMi1ib290c3RyYXAtZGVwcy5zZXJ2aWNlCmRlcHNfYnVzeSgpIHsKICBjYXNlICIkKHN5c3RlbWN0bCBzaG93ICIkZGVwc191bml0IiAtcCBBY3RpdmVTdGF0ZSAtLXZhbHVlIDI+L2Rldi9udWxsIHx8IHRydWUpIiBpbgogICAgYWN0aXZlfGFjdGl2YXRpbmd8ZGVhY3RpdmF0aW5nfHJlbG9hZGluZykgcmV0dXJuIDAgOzsKICAgICopIHJldHVybiAxIDs7CiAgZXNhYwp9CmRlcHNfcmVhZHkoKSB7CiAgbG9jYWwgcGFja2FnZQogIGZvciBwYWNrYWdlIGluIGdpdCB0bXV4OyBkbwogICAgY29tbWFuZCAtdiAiJHBhY2thZ2UiID4vZGV2L251bGwgfHwgcmV0dXJuIDEKICAgIFtbICQoZHBrZy1xdWVyeSAtVyAtZj0nJHtkYjpTdGF0dXMtU3RhdHVzfScgIiRwYWNrYWdlIiAyPi9kZXYvbnVsbCB8fCB0cnVlKSA9PSBpbnN0YWxsZWQgXV0gfHwgcmV0dXJuIDEKICBkb25lCn0KaWYgZGVwc19idXN5OyB0aGVuCiAgZWNobyAnRXhpc3RpbmcgcHJlcmVxdWlzaXRlIGluc3RhbGxhdGlvbiBpcyBzdGlsbCBydW5uaW5nOyByZWNvbm5lY3RpbmcuLi4nCiAgZm9yICgoaT0wO2k8MzAwO2krKykpOyBkbwogICAgZGVwc19idXN5IHx8IGJyZWFrCiAgICBzbGVlcCAyCiAgZG9uZQogIGlmIGRlcHNfYnVzeTsgdGhlbiBleGl0IDc4OyBmaQpmaQppZiAhIGRlcHNfcmVhZHk7IHRoZW4KICBlY2hvICdQcmVwYXJpbmcgdGhlIHBlcnNpc3RlbnQgaW5zdGFsbGF0aW9uIHNlc3Npb24uLi4nCiAgIyBzeXN0ZW1kIG93bnMgdGhlIEFQVCBwcm9jZXNzLCBldmVuIGlmIHRoZSBTU0ggY2xpZW50IG9yIHRoaXMgd2FpdGVyIGRpZXMuCiAgIyBUaGUgYm9vdHN0cmFwIGZsb2NrIGlzIG5vdCBpbmhlcml0ZWQgYnkgdGhlIHRyYW5zaWVudCBzZXJ2aWNlIG9yIHdhaXRlci4KICBzeXN0ZW1kLXJ1biAtLXF1aWV0IC0td2FpdCAtLWNvbGxlY3QgLS11bml0PSIkZGVwc191bml0IiAtLXByb3BlcnR5PVR5cGU9ZXhlYyBcCiAgICAtLXByb3BlcnR5PUtpbGxNb2RlPWNvbnRyb2wtZ3JvdXAgXAogICAgL2Jpbi9iYXNoIC1ldWMgJ2V4cG9ydCBERUJJQU5fRlJPTlRFTkQ9bm9uaW50ZXJhY3RpdmU7IGFwdC1nZXQgLW8gRFBrZzo6TG9jazo6VGltZW91dD0zMDAgLW8gQVBUOjpVcGRhdGU6OkVycm9yLU1vZGU9YW55IC1vIEFjcXVpcmU6OlJldHJpZXM9MiB1cGRhdGUgPC9kZXYvbnVsbDsgYXB0LWdldCAtbyBEUGtnOjpMb2NrOjpUaW1lb3V0PTMwMCAteSAtLW5vLXJlbW92ZSBpbnN0YWxsIGdpdCB0bXV4IDwvZGV2L251bGwnIDc+Ji0gfHwKICAgICAgeyBlY2hvICdQcmVyZXF1aXNpdGUgaW5zdGFsbGF0aW9uIGZhaWxlZDsgcmVwZWF0IHRoZSBzYW1lIGxhdW5jaGVyIGFmdGVyIGNoZWNraW5nIGNvbm5lY3Rpdml0eS4nOyBleGl0IDE7IH0KICBkZXBzX3JlYWR5IHx8IHsgZWNobyAnR2l0IG9yIHRtdXggbm90IGNvbmZpZ3VyZWQuJzsgZXhpdCAxOyB9CmZpCmlmIFtbICEgLWUgYnVzaW5lc3Mtc3R1ZGlvLXN0YXJ0ZXIgJiYgISAtTCBidXNpbmVzcy1zdHVkaW8tc3RhcnRlciBdXTsgdGhlbgogIHRtcD0kKG1rdGVtcCAtZCAvcm9vdC8uc3R1ZGlvLWJvb3RzdHJhcC5YWFhYWFhYWCkKICB0cmFwICdybSAtcmYgLS0gIiR0bXAiJyBFWElUCiAgdGltZW91dCAxODBzIGdpdCBjbG9uZSAtLWJyYW5jaCByZWxlYXNlL3Jvb3RsZXNzLWluc3RhbGxlci1yYzIgLS1zaW5nbGUtYnJhbmNoIGh0dHBzOi8vZ2l0aHViLmNvbS95YXJvc2xhdi1hbGVrc2FuZHJvdi9idXNpbmVzcy1zdHVkaW8tc3RhcnRlci5naXQgIiR0bXAvcmVwbyIKICBtdiAtVCAiJHRtcC9yZXBvIiBidXNpbmVzcy1zdHVkaW8tc3RhcnRlcgogIHJtZGlyICIkdG1wIgogIHRyYXAgLSBFWElUCmZpCmNkIGJ1c2luZXNzLXN0dWRpby1zdGFydGVyCltbIC16ICQoZ2l0IHN0YXR1cyAtLXBvcmNlbGFpbikgJiYgJChjYXQgaW5zdGFsbGVyLXByb3RvY29sKSA9PSByYzItMSBdXSB8fAogIHsgZWNobyAnSW5zdGFsbGVyIGNoZWNrb3V0IGNoYW5nZWQgb3IgaW5jb21wYXRpYmxlLic7IGV4aXQgMTsgfQpleGVjIDc+Ji0KZXhwb3J0IEJVU0lORVNTX1NUVURJT19CUk9XU0VSX0hBTkRPRkY9MQpleGVjIGJhc2ggc2V0dXAuc2ggLS1pbnN0YWxsLXNlc3Npb24K | base64 -d)'
+# Store only the last verified IP, not credentials.
+if [[ ! -L $server_file && ( ! -e $server_file || -f $server_file ) ]]; then
+  if tmp=$(mktemp "$HOME/.studio-server.XXXXXXXX"); then
+    if ! { printf '%s\n' "$ip" > "$tmp" && mv -f "$tmp" "$server_file"; }; then
+      rm -f -- "$tmp"
+      echo 'Не удалось сохранить IP; продолжим без сохранения.'
+    fi
+  fi
+fi
 open_local() {
   local url=$1
   if command -v open >/dev/null && open "$url" >/dev/null 2>&1; then return 0; fi
@@ -72,6 +97,7 @@ report() {
   { printf 'client_exit=%s\n' "$rc"; keyssh -o BatchMode=yes -T "root@$ip" 'cd /root/business-studio-starter && bash setup.sh --install-report' 2>/dev/null | awk '/^(Business Studio RC2 diagnostic|commit=([0-9a-f]{40}|unknown)|stage=(system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|not-started-or-unknown)|worker_exit=([0-9]{1,3}|unknown)|session_service=(active|activating|deactivating|inactive|failed|unknown)|last_error_stage=(preparation|system|reboot|security|ssh-verify|runtime|rootless|github-install|codex-login|github-login|github-connect|git-identity|methodology|hapi|defaults|https|acceptance|complete|unknown)|last_error_code=([0-9]{1,3}|unknown)|(git|tmux|node|docker|gh|caddy|codex|hapi|AGENTS[.]md)=(present|not-in-system-path|not-found))$/' || printf 'server_report=unavailable\n'; } > "$tmp"
   mv -f "$tmp" "$file"
   printf 'Диагностика: %s\n' "$file"
+  open_local "$file"
 }
 while true; do
   rc=0
