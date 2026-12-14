@@ -20,6 +20,9 @@ usctl() {
 cd /
 as_dev codex login status
 [[ $(as_dev hapi --version) == *0.37.3* ]] || die 'Неожиданная версия HAPI.'
+# KillMode=process must track the actual Runner, not its Node launcher.
+runner_bin=/home/developer/.local/lib/node_modules/@twsxtd/hapi/node_modules/@twsxtd/hapi-linux-x64/bin/hapi
+as_dev test -x "$runner_bin" || die "Отсутствует бинарный файл HAPI Runner 0.37.3."
 # Persist a strong token before first startup, so it need not be auto-generated
 # and printed by the hub. Never overwrite an existing settings.json.
 as_dev python3 - <<'PY'
@@ -74,7 +77,7 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 UNIT
-cat > "$tmp/hapi-runner.service" <<'UNIT'
+cat > "$tmp/hapi-runner.service" <<UNIT
 [Unit]
 Description=HAPI Runner (Business Studio)
 Wants=hapi-hub.service
@@ -89,7 +92,7 @@ Environment=HAPI_API_URL=http://127.0.0.1:3006
 Environment=HAPI_RUNNER_SUPERVISED=1
 UMask=0077
 KillMode=process
-ExecStart=/home/developer/.local/bin/hapi runner start-sync --workspace-root /home/developer/projects
+ExecStart=$runner_bin runner start-sync --workspace-root /home/developer/projects
 Restart=always
 RestartSec=5
 
@@ -181,6 +184,8 @@ for unit in hapi-hub.service hapi-runner.service; do
   printf '%s: ' "$unit"; usctl is-active "$unit"
   printf '%s autostart: ' "$unit"; usctl is-enabled "$unit"
 done
+pid=$(usctl show hapi-runner.service -p MainPID --value)
+[[ $pid =~ ^[1-9][0-9]*$ && /proc/$pid/exe -ef $runner_bin ]] || die "systemd не отслеживает бинарный процесс Runner."
 loginctl show-user developer -p Linger
 printf '=== Listener ===\n'
 ss -H -ltn 'sport = :3006'

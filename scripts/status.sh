@@ -4,6 +4,7 @@ set -Eeuo pipefail
 export LC_ALL=C
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 && $# == 0 ]] || die 'Запустите от root.'
+base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd /
 uid=$(id -u developer)
 [[ $uid != 0 && $(id -Gn developer) == developer ]] || die 'Неожиданные права developer.'
@@ -14,6 +15,27 @@ for unit in docker.service hapi-hub.service hapi-runner.service; do
   as_dev systemctl --user is-enabled --quiet "$unit"
   printf 'PASS %s\n' "$unit"
 done
+# Recheck after HTTPS setup, which can stop and start Runner.
+runner_state() {
+  as_dev systemctl --user show hapi-runner.service -p MainPID -p NRestarts
+}
+before=$(runner_state)
+sleep 12
+[[ $before == "$(runner_state)" ]] || die 'Runner перезапускается.'
+pid=$(as_dev systemctl --user show hapi-runner.service -p MainPID --value)
+as_dev python3 - "$pid" <<'PY'
+import json, pathlib, sys
+home = pathlib.Path.home()
+pid = int(sys.argv[1])
+binary = home / ".local/lib/node_modules/@twsxtd/hapi/node_modules/@twsxtd/hapi-linux-x64/bin/hapi"
+state = json.loads((home / ".hapi/runner.state.json").read_text())
+if pid <= 1 or pid != state["pid"] or not pathlib.Path(f"/proc/{pid}/exe").samefile(binary):
+    raise SystemExit("Runner PID mismatch")
+PY
+echo 'PASS Runner PID and restart count'
+as_dev cmp -s /home/developer/.codex/AGENTS.md - < "$base/methodology/AGENTS.md" || die 'Глобальные правила отличаются от комплекта v0.5.'
+as_dev sha256sum --check --status <<< 'c2eb3a02457d93d3a3ddec08a7a0c77e8ceba65a277ae25e229bdd14f1173e29  /home/developer/.agents/skills/autopilot/SKILL.md'
+echo 'PASS AGENTS.md v0.5 and Autopilot activation'
 for unit in docker.service docker.socket containerd.service caddy.service; do
   [[ $(systemctl is-enabled "$unit" 2>/dev/null || true) == masked ]] || die "$unit не замаскирована."
   if systemctl is-active --quiet "$unit"; then die "$unit активна."; fi
