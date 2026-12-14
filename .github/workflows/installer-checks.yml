@@ -24,6 +24,13 @@ jobs:
       - name: Isolated methodology install and regression checks
         timeout-minutes: 5
         run: bash scripts/test-methodology.sh
+      - name: RC2 reconnect and update regression tests
+        timeout-minutes: 5
+        run: |
+          command -v tmux >/dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
+          bash scripts/test-rc2.sh
+          python3 scripts/test-rc2-tmux.py
+          python3 scripts/test-rc2-client.py
 
   windows-syntax:
     runs-on: windows-latest

@@ -23,3 +23,20 @@ supervise_session() {
   while session_exists; do sleep 0.3; done
   if ! read_result >/dev/null; then write_result 1; fi
 }
+
+# Only call with launch + installer lock held and no active session/service.
+update_checkout() {
+  local ref=$1 next current
+  [[ -z $(git status --porcelain) && $(cat installer-protocol) == rc2-1 ]] || return 2
+  if ! timeout 60s git fetch --quiet --no-tags origin "$ref"; then
+    echo 'GitHub пока недоступен. Используем уже сохранённую версию установщика.'
+    return 0
+  fi
+  next=$(git rev-parse FETCH_HEAD) || return 2
+  current=$(git rev-parse HEAD) || return 2
+  [[ $next != "$current" ]] || return 0
+  [[ $(git show "$next:installer-protocol" 2>/dev/null || true) == rc2-1 ]] &&
+    git merge-base --is-ancestor HEAD "$next" || return 2
+  git -c core.hooksPath=/dev/null merge --ff-only "$next" || return 2
+  echo 'Совместимые исправления установщика получены.'
+}

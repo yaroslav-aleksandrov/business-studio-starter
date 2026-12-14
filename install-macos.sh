@@ -53,7 +53,7 @@ if [[ $connected == 0 ]]; then
   printf '%s\n' 'Проверяем вход только по ключу. Сверьте ключ сервера, если это первое подключение.'
   keyssh -T "root@$ip" 'id -u | grep -qx 0' || die 'Вход по ключу не подтверждён. Установка защиты не начата.'
 fi
-remote='set -eu; umask 077; id -u | grep -qx 0; test ! -L /run/lock/business-studio-rc2-bootstrap.lock; exec 7>/run/lock/business-studio-rc2-bootstrap.lock; flock -w 120 7; if ! command -v git >/dev/null || ! command -v tmux >/dev/null; then apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git tmux; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX); trap '\''rm -rf -- "$tmp"'\'' EXIT; git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"; mv -T "$tmp/repo" business-studio-starter; rmdir "$tmp"; trap - EXIT; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; test "$(git config --get remote.origin.url)" = https://github.com/yaroslav-aleksandrov/business-studio-starter.git; if test "$(git symbolic-ref --short HEAD)" != release/rootless-installer-rc2; then echo '\''This VPS uses another installer branch (e.g. RC1); automatic migration is not enabled.'\''; exit 1; fi; exec 7>&-; exec bash setup.sh --install-session'
+remote='set -eu; umask 077; id -u | grep -qx 0; test ! -L /run/lock/business-studio-rc2-bootstrap.lock; exec 7>/run/lock/business-studio-rc2-bootstrap.lock; flock -w 120 7; if test -e /root/business-studio-starter || test -L /root/business-studio-starter; then test ! -L /root/business-studio-starter && test -d /root/business-studio-starter && test -O /root/business-studio-starter && test "$(git -C /root/business-studio-starter symbolic-ref --short HEAD)" = release/rootless-installer-rc2 || { echo "Existing installation is not RC2; stop."; exit 1; }; fi; if ! command -v git >/dev/null || ! command -v tmux >/dev/null; then apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git tmux; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX); trap '\''rm -rf -- "$tmp"'\'' EXIT; timeout 180s git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"; mv -T "$tmp/repo" business-studio-starter; rmdir "$tmp"; trap - EXIT; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; test "$(git config --get remote.origin.url)" = https://github.com/yaroslav-aleksandrov/business-studio-starter.git; if test "$(git symbolic-ref --short HEAD)" != release/rootless-installer-rc2; then echo '\''This VPS uses another installer branch (e.g. RC1); automatic migration is not enabled.'\''; exit 1; fi; exec 7>&-; exec bash setup.sh --install-session'
 reboot_seen=0
 verify_seen=0
 retry_count=0
@@ -68,7 +68,7 @@ report() {
 }
 while true; do
   rc=0
-  keyssh -o StrictHostKeyChecking=yes -tt "root@$ip" "$remote" || rc=$?
+  keyssh -tt "root@$ip" "$remote" || rc=$?
   case "$rc" in
     0) echo 'Установочные этапы завершены.'; exit 0 ;;
     75)
@@ -81,7 +81,7 @@ while true; do
         if nc -z -G 3 "$ip" 22 >/dev/null 2>&1; then ready=1; break; fi
         sleep 3
       done
-      [[ $ready == 1 ]] || die 'Сервер не ответил. Проверьте панель; повторите эту программу.'
+      [[ $ready == 1 ]] || { report 75; die 'Сервер не ответил. Проверьте панель; повторите эту программу.'; }
       ;;
     76)
       [[ $verify_seen == 0 ]] || die 'Повторный запрос проверки подключения; остановка.'

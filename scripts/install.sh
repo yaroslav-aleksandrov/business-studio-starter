@@ -29,7 +29,15 @@ if [[ -n ${TMUX:-} && $managed == 1 ]]; then
 else
   flock -n 9 || die 'Другой единый установщик уже запущен.'
 fi
-trap 'rc=$?; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
+# Persist only stage + numeric exit status, never shell commands or output.
+record_error() {
+  local rc=$1 temp
+  temp=$(mktemp "$state/.error.XXXXXXXX") || return 0
+  printf '%s %s\n' "${stage:-preparation}" "$rc" > "$temp"
+  mv -T -- "$temp" "$state/install-last-error"
+}
+rm -f -- "$state/install-last-error"
+trap 'rc=$?; record_error "$rc" || true; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
 
 confirm() {
   local reply
@@ -57,12 +65,12 @@ step() {
       local output rc=0
       output=$(mktemp /run/business-studio-step.XXXXXXXX)
       printf '%s\n' 'Выполняется настройка; технический вывод будет показан при ошибке.'
-      bash "$base/setup.sh" "$1" >"$output" 2>&1 || rc=$?
+      bash "$base/setup.sh" "$1" 9>&- >"$output" 2>&1 || rc=$?
       if ((rc != 0)); then tail -n 30 "$output" >&2; fi
       rm -f -- "$output"
       return "$rc"
       ;;
-    *) bash "$base/setup.sh" "$1" ;;
+    *) bash "$base/setup.sh" "$1" 9>&- ;;
   esac
 }
 advance() { save "$progress" "$1"; }

@@ -71,19 +71,8 @@ if ! session_exists; then
   # Only an idle installer may receive forward-compatible fixes.
   # Never update an installed system or replace code while its worker is alive.
   if [[ $(cat "$state/install-progress" 2>/dev/null || true) != complete ]]; then
-    if timeout 60s git fetch --quiet --no-tags origin refs/heads/release/rootless-installer-rc2; then
-      next=$(git rev-parse FETCH_HEAD)
-      if [[ $next != "$(git rev-parse HEAD)" ]]; then
-        [[ $(git show "$next:installer-protocol" 2>/dev/null || true) == rc2-1 ]] &&
-          git merge-base --is-ancestor HEAD "$next" ||
-          die 'Обнаружена несовместимая версия установщика; автоматическое обновление отменено.'
-        git -c core.hooksPath=/dev/null merge --ff-only "$next" ||
-          die 'Не удалось безопасно применить исправление.'
-        echo 'Совместимые исправления установщика получены.'
-      fi
-    else
-      echo 'GitHub пока недоступен. Используем уже сохранённую версию установщика.'
-    fi
+    update_checkout refs/heads/release/rootless-installer-rc2 ||
+      die 'Несовместимая версия или изменённые файлы установщика; автоматическое обновление отменено.'
   fi
   printf 'Версия установщика: %s\n' "$(git rev-parse HEAD)"
   rm -f -- "$run/result"
