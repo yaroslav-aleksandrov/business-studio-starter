@@ -1,0 +1,39 @@
+name: Installer static checks
+on:
+  push:
+    branches: ['release/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash syntax
+        run: |
+          set -e
+          for f in setup.sh install-macos.sh scripts/*.sh; do
+            bash -n "$f"
+          done
+      - name: Python heredoc syntax
+        run: |
+          python3 scripts/check-heredocs.py
+      - name: Dispatch help
+        run: bash setup.sh --help
+      - name: Isolated methodology install and regression checks
+        timeout-minutes: 5
+        run: bash scripts/test-methodology.sh
+
+  windows-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows launcher
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-windows.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; exit 1 }
+          Write-Host 'PowerShell syntax: PASS'

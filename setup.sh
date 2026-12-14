@@ -1,36 +1,35 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-umask 077
-trap 'echo "Ошибка на строке $LINENO. Повторный запуск возможен после диагностики." >&2' ERR
-[[ $EUID == 0 ]] || { echo 'Запустите от root'; exit 1; }
-. /etc/os-release
-[[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] || { echo 'Нужна Ubuntu 24.04 x86-64'; exit 1; }
-# Alpha: install base only; no public listener until proxy stage is validated.
-[[ ! -e /etc/systemd/system/business-studio.service ]] || { echo 'Сервис уже существует; остановка во избежание перезаписи'; exit 1; }
-if id developer >/dev/null 2>&1; then
- [[ -f /root/business-studio-base.marker ]] || { echo 'Пользователь developer уже существует'; exit 1; }
-else
- useradd -m -s /bin/bash developer
- touch /root/business-studio-base.marker
-fi
-chmod 700 /home/developer
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y ca-certificates curl git build-essential python3 xz-utils openssl
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-cd "$tmp"
-curl -fsSLO https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt
-node=$(awk '$2 ~ /^node-v22\..*-linux-x64\.tar\.xz$/ {print $2; exit}' SHASUMS256.txt)
-[[ -n $node ]]
-curl -fsSLO "https://nodejs.org/dist/latest-v22.x/$node"
-grep -F "  $node" SHASUMS256.txt | sha256sum -c -
-install -d -m 755 /opt/business-node
-tar -xJf "$node" --strip-components=1 -C /opt/business-node
-cd /
-export PATH=/opt/business-node/bin:$PATH
-runuser -u developer -- env HOME=/home/developer mkdir -p /home/developer/.local /home/developer/projects /home/developer/.codex
-runuser -u developer -- env HOME=/home/developer PATH="$PATH" npm install --prefix /home/developer/.local @openai/codex @cloudcli-ai/cloudcli
-runuser -u developer -- env HOME=/home/developer PATH="/home/developer/.local/node_modules/.bin:$PATH" codex --version
-runuser -u developer -- env HOME=/home/developer PATH="/home/developer/.local/node_modules/.bin:$PATH" cloudcli --help
-echo 'Базовые компоненты установлены. Веб-сервис не запущен. HTTPS и авторизация — следующий этап.'
+base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+[[ $# -le 1 ]] || { echo 'Допустим один аргумент.' >&2; exit 1; }
+case "${1:---system-check}" in
+  --install) exec bash "$base/scripts/install.sh" ;;
+  --install-managed) exec bash "$base/scripts/install.sh" --managed ;;
+  --login-info) exec bash "$base/scripts/login-info.sh" ;;
+  --rootless-apply) exec bash "$base/scripts/rootless.sh" ;;
+  --status) exec bash "$base/scripts/status.sh" ;;
+  --system-check) exec bash "$base/scripts/system.sh" --check ;;
+  --system-apply) exec bash "$base/scripts/system.sh" --apply ;;
+  --security-check) exec bash "$base/scripts/security.sh" --check ;;
+  --security-apply-key-verified) exec bash "$base/scripts/security.sh" --apply-key-verified ;;
+  --runtime-apply) exec bash "$base/scripts/runtime.sh" ;;
+  --methodology-apply) exec bash "$base/scripts/methodology.sh" ;;
+  --codex-login) exec bash "$base/scripts/codex-auth.sh" --login ;;
+  --codex-status) exec bash "$base/scripts/codex-auth.sh" --status ;;
+  --hapi-local-apply) exec bash "$base/scripts/hapi-services.sh" ;;
+  --https-apply) exec bash "$base/scripts/https.sh" ;;
+  --sandbox-apply) exec bash "$base/scripts/sandbox.sh" ;;
+  --github-apply) exec bash "$base/scripts/github.sh" ;;
+  --github-login) exec bash "$base/scripts/github-auth.sh" --login ;;
+  --github-rotate) exec bash "$base/scripts/github-auth.sh" --rotate ;;
+  --github-status) exec bash "$base/scripts/github-auth.sh" --status ;;
+  --github-connect) exec bash "$base/scripts/github-connect.sh" ;;
+  --github-verify-write) exec bash "$base/scripts/github-verify-write.sh" ;;
+  --git-identity) exec bash "$base/scripts/git-identity.sh" ;;
+  --hapi-defaults-check) exec bash "$base/scripts/hapi-defaults.sh" --check ;;
+  --hapi-defaults-apply) exec bash "$base/scripts/hapi-defaults.sh" --apply ;;
+  -h|--help)
+    printf '%s\n' 'Business Studio RC1 (не принят на чистом VPS)' '  --rootless-apply  Установка непривилегированного Docker на новом VPS' '  --status  Диагностика инфраструктуры без вывода секретов' '  --install-managed  Установка для локальной программы (коды 75/76)' '  --login-info  Показать адрес и пароль Studio только в личном терминале' '  --install  Единая первоначальная установка с контрольными точками (только новый VPS)' '  --system-check  Диагностика без изменений (по умолчанию)' '  --system-apply  Обновление Ubuntu без автоматической перезагрузки' '  --security-check  Диагностика SSH, UFW и пользователя' '  --security-apply-key-verified  Защита после подтверждения независимого SSH-входа по ключу и наличия консоли провайдера' '  --runtime-apply  Установка фиксированных версий Node.js, Codex и HAPI и проверка песочницы' '  --sandbox-apply  Настройка штатного профиля AppArmor и проверка песочницы без переустановки CLI' '  --methodology-apply  Установка AGENTS.md v0.6 и Autopilot 2.2.3 с патчем активации' '  --codex-login  Вход владельца через штатный device code Codex' '  --codex-status  Проверка статуса входа developer' '  --hapi-local-apply  Настройка локальных служб HAPI Hub и Runner' '  --hapi-defaults-check  Проверка профиля настроек Business Studio' '  --hapi-defaults-apply  Явное применение профиля через штатный API HAPI' '  --https-apply  Публичный HTTPS по IPv4 или готовому DNS-имени, Caddy без root (до рабочих задач)' '  --github-apply  Установка официального GitHub CLI без авторизации' '  --github-login  Скрытый ввод fine-grained PAT и проверка аккаунта' '  --github-status  Проверка сохранённого PAT без вывода секрета' '  --github-rotate  Проверка и атомарная замена fine-grained PAT' '  --github-connect  Подключение штатного Git credential helper и GitHub CLI к сохранённому PAT' '  --github-verify-write  Проверка создания приватного репозитория и двух push (только с согласием владельца)' '  --git-identity  Однократная настройка имени автора и GitHub noreply email'
+    ;;
+  *) echo 'Неизвестный режим. Используйте --help.' >&2; exit 1 ;;
+esac
