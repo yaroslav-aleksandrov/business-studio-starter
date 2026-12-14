@@ -9,6 +9,17 @@ export DEBIAN_FRONTEND=noninteractive
 exec 7>/run/lock/business-studio-rc2-bootstrap.lock
 flock -w 120 7
 cd /root
+. /etc/os-release
+[[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] ||
+  { echo 'Required: Ubuntu 24.04 LTS x86-64.'; exit 1; }
+[[ $(ps -p 1 -o comm=) == systemd ]] || { echo 'systemd is required.'; exit 1; }
+if [[ ! -e /var/lib/business-studio/install-progress ]]; then
+  available=$(df -Pk / | awk 'NR==2 {print $4}')
+  [[ $available =~ ^[0-9]+$ && $available -ge 5242880 ]] ||
+    { echo 'At least 5 GiB free disk space is required.'; exit 1; }
+  printf 'Server: Ubuntu 24.04 x86-64; CPUs: %s; available disk: %s KiB\n' "$(nproc)" "$available"
+  if [[ -r /proc/meminfo ]]; then awk '/^MemTotal:/ {print "RAM: " int($2/1024) " MiB"}' /proc/meminfo; fi
+fi
 if [[ -e business-studio-starter || -L business-studio-starter ]]; then
   [[ ! -L business-studio-starter && -d business-studio-starter && -O business-studio-starter ]] &&
     [[ $(git -C business-studio-starter symbolic-ref --short HEAD) == release/rootless-installer-rc2 &&
@@ -60,4 +71,5 @@ cd business-studio-starter
 [[ -z $(git status --porcelain) && $(cat installer-protocol) == rc2-1 ]] ||
   { echo 'Installer checkout changed or incompatible.'; exit 1; }
 exec 7>&-
+export BUSINESS_STUDIO_BROWSER_HANDOFF=1
 exec bash setup.sh --install-session

@@ -74,6 +74,15 @@ step() {
   esac
 }
 advance() { save "$progress" "$1"; }
+browser_handoff() {
+  local marker="$state/install-browser-$1" code=$2
+  [[ $managed == 1 && ${BUSINESS_STUDIO_BROWSER_HANDOFF:-0} == 1 ]] || return 0
+  [[ ! -L $marker ]] || die 'Неожиданная ссылка состояния браузера.'
+  if [[ ! -e $marker ]]; then
+    save "$marker" opened-once
+    exit "$code"
+  fi
+}
 as_dev() {
   runuser -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer LANG=C.UTF-8 PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin "$@"
 }
@@ -171,6 +180,7 @@ while true; do
       ;;
     codex-login)
       if ! step --codex-status; then
+        browser_handoff codex 79
         step --codex-login
         step --codex-status
       fi
@@ -178,6 +188,7 @@ while true; do
       ;;
     github-login)
       if [[ ! -e /home/developer/.config/business-studio/github-token && ! -L /home/developer/.config/business-studio/github-token ]]; then
+        browser_handoff github 80
         printf '%s\n' 'Создайте fine-grained PAT по docs/git-projects.md. Не вставляйте секреты в чат или команды.'
         step --github-login
       fi

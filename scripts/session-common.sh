@@ -47,7 +47,7 @@ run_worker() {
   local rc=0 unused
   "$@" || rc=$?
   case "$rc" in
-    75|76) ;;
+    75|76|79|80) ;;
     0) printf '\nСохраните адрес и пароль (если показан). Нажмите Enter для завершения.\n'; IFS= read -r unused || true ;;
     *) printf '\nПрочитайте сообщение об ошибке. Нажмите Enter, чтобы закрыть этап и получить диагностический отчёт.\n'; IFS= read -r unused || true ;;
   esac

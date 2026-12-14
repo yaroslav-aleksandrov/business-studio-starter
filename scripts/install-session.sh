@@ -76,7 +76,9 @@ if ! session_exists; then
   rm -f -- "$run/result"
   # systemd starts a separate cgroup. Neither logout nor a killed SSH client
   # owns this cgroup. The service cleans up its own remaining children on exit.
-  systemd-run --quiet --collect --unit="$unit" --property=Type=exec \
+  browser_cap=0
+  if [[ ${BUSINESS_STUDIO_BROWSER_HANDOFF:-0} == 1 ]]; then browser_cap=1; fi
+  systemd-run --quiet --collect --unit="$unit" --property=Type=exec --setenv=BUSINESS_STUDIO_BROWSER_HANDOFF="$browser_cap" \
     --property=KillMode=control-group --property=TimeoutStopSec=15s \
     /bin/bash "$base/scripts/install-session.sh" --supervise "$SSH_CONNECTION" 8>&- 9>&- ||
       die 'Не удалось запустить независимую сессию.'
