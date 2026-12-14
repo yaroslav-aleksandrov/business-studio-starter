@@ -27,7 +27,13 @@ marker="$state/https-origin"
 if [[ -f $marker ]]; then
   ip=$(cat "$marker")
 else
-  read -rp 'Публичный IPv4 или готовый DNS-адрес Studio (например, studio.example.org): ' ip
+  if [[ ${BUSINESS_STUDIO_MANAGED:-0} == 1 ]]; then
+    read -r remote_address remote_port ip local_port <<< "$SSH_CONNECTION"
+    [[ -n $ip && $local_port == 22 ]] || die 'Не удалось определить IPv4 сервера.'
+    printf 'Адрес Business Studio: https://%s\n' "$ip"
+  else
+    read -rp 'Публичный IPv4 или готовый DNS-адрес Studio (например, studio.example.org): ' ip
+  fi
 fi
 python3 - "$ip" <<'PY'
 import ipaddress, json, subprocess, sys, re, socket

@@ -38,6 +38,7 @@ case "$1" in
     printf "Имя личного аккаунта GitHub: "
     IFS= read -r expected
     [[ $expected =~ ^[[:alnum:]-]+$ ]] || die "Некорректное имя аккаунта."
+    printf "%s\n" "Откройте в браузере: https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=90&contents=write" "Проверьте Resource owner, Repository access и Repository creation — Write (если доступно). Не выдавайте лишние права."
     printf "Вставьте fine-grained PAT (ввод скрыт) и нажмите Enter: "
     IFS= read -rs token
     printf "\n"
