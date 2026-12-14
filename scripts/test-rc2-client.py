@@ -11,7 +11,7 @@ import time
 base = pathlib.Path(__file__).resolve().parents[1]
 launcher = base / "install-macos.sh"
 
-def scenario(codes, expected, require_report=False):
+def scenario(codes, expected, require_report=False, remembered=False, expected_urls=None):
     with tempfile.TemporaryDirectory(prefix="studio-client-") as folder:
         root = pathlib.Path(folder)
         home = root / "home"
@@ -20,6 +20,9 @@ def scenario(codes, expected, require_report=False):
         key = keys / "business-studio-203.0.113.10-ed25519"
         key.write_text("synthetic private file")
         pathlib.Path(str(key) + ".pub").write_text("ssh-ed25519 AAAA synthetic\n")
+        if remembered:
+            (home / "business-studio-server.txt").write_text("203.0.113.10\n")
+        opened = root / "opened"
         bindir = root / "bin"
         bindir.mkdir()
         state = root / "calls"
@@ -39,13 +42,16 @@ def scenario(codes, expected, require_report=False):
             path.write_text("#!/bin/sh\nexit 0\n")
             path.chmod(0o755)
         ssh.chmod(0o755)
+        opener = bindir / "open"
+        opener.write_text('#!/bin/sh\nprintf "%s\\n" "$1" >> "$MOCK_OPENED"\n')
+        opener.chmod(0o755)
         pid, fd = pty.fork()
         if pid == 0:
             os.environ.update(HOME=str(home), PATH=f"{bindir}:{os.environ['PATH']}",
                               MOCK_STATE=str(state), MOCK_CODES=",".join(map(str, codes)),
-                              TERM="xterm")
+                              MOCK_OPENED=str(opened), TERM="xterm")
             os.execvp("bash", ["bash", str(launcher)])
-        os.write(fd, b"203.0.113.10\n1\n")
+        os.write(fd, b"\n1\n" if remembered else b"203.0.113.10\n1\n")
         output = b""
         deadline = time.monotonic() + 15
         status = None
@@ -61,6 +67,11 @@ def scenario(codes, expected, require_report=False):
                     break
             assert status == expected, (status, output.decode(errors="replace"))
             assert int(state.read_text()) == len(codes), output.decode(errors="replace")
+            assert (home / "business-studio-server.txt").read_text().strip() == "203.0.113.10"
+            if expected_urls is not None:
+                assert opened.read_text().splitlines() == expected_urls
+            if require_report:
+                assert opened.read_text().splitlines() == [str(home / "business-studio-diagnostic.txt")]
             if require_report:
                 report = (home / "business-studio-diagnostic.txt").read_text()
                 assert "client_exit=255" in report and "stage=runtime" in report
@@ -74,10 +85,16 @@ def scenario(codes, expected, require_report=False):
                 except ProcessLookupError: pass
                 os.waitpid(pid, 0)
 
-scenario([255, 255, 0], 0)
+scenario([255, 255, 0], 0, remembered=True, expected_urls=["https://203.0.113.10"])
+scenario([79, 80, 0], 0, expected_urls=[
+    "https://auth.openai.com/codex/device",
+    "https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=none&contents=write&repository_creation=write",
+    "https://203.0.113.10",
+])
+scenario([79, 79], 1, expected_urls=["https://auth.openai.com/codex/device"])
 scenario([75, 0], 0)
 scenario([76, 0], 0)
 scenario([78, 0], 0)
 scenario([77], 0)
 scenario([255, 255, 255, 255], 1, True)
-print("PASS launcher bounded reconnect, security handoff, detach and safe diagnostics")
+print("PASS launcher bounded reconnect, security handoff, detach, saved IP, browser allowlist and safe diagnostics")

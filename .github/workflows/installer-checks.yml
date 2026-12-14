@@ -47,3 +47,18 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-windows.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Format-List Message,Extent | Out-String | Write-Host; exit 1 }
           Write-Host 'PowerShell syntax: PASS'
+
+      - name: Native Windows OpenSSH empty passphrase
+        shell: powershell
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP 'studio-synthetic-test-key'
+          $keygen = (Get-Command ssh-keygen.exe -ErrorAction Stop).Source
+          try {
+              & $keygen -t ed25519 -a 64 -f $key -C synthetic-test -N '""'
+              if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath "$key.pub")) { throw 'Empty passphrase generation failed' }
+              & $keygen -y -P '""' -f $key | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw 'Empty passphrase verification failed' }
+              Write-Host 'PASS native Windows key generation without passphrase'
+          } finally {
+              Remove-Item -LiteralPath $key,"$key.pub" -ErrorAction SilentlyContinue
+          }
