@@ -27,7 +27,7 @@ chmod 600 "$key"
 read -r kind body rest < "$key.pub"
 [[ $kind == ssh-ed25519 && $body =~ ^[A-Za-z0-9+/=]+$ ]] || die 'Некорректный публичный ключ.'
 pub="ssh-ed25519 $body business-studio"
-common=(-F none -p 22 -o StrictHostKeyChecking=ask -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3)
+common=(-F none -p 22 -o StrictHostKeyChecking=ask -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 keyopts=(-i "$key" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no)
 keyssh() { ssh "${common[@]}" "${keyopts[@]}" "$@"; }
 connected=0
@@ -53,12 +53,22 @@ if [[ $connected == 0 ]]; then
   printf '%s\n' 'Проверяем вход только по ключу. Сверьте ключ сервера, если это первое подключение.'
   keyssh -T "root@$ip" 'id -u | grep -qx 0' || die 'Вход по ключу не подтверждён. Установка защиты не начата.'
 fi
-remote='set -eu; umask 077; id -u | grep -qx 0; if ! command -v git >/dev/null; then apt-get update && apt-get install -y git; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then git clone --branch release/rootless-installer-rc1 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; git config --get remote.origin.url | grep -Fxq https://github.com/yaroslav-aleksandrov/business-studio-starter.git; git symbolic-ref --short HEAD | grep -Fxq release/rootless-installer-rc1; if git status --porcelain | grep -q .; then echo '\''Installer directory has local changes; stop.'\''; exit 1; fi; git rev-parse HEAD; exec bash setup.sh --install-managed'
+remote='set -eu; umask 077; id -u | grep -qx 0; test ! -L /run/lock/business-studio-rc2-bootstrap.lock; exec 7>/run/lock/business-studio-rc2-bootstrap.lock; flock -w 120 7; if ! command -v git >/dev/null || ! command -v tmux >/dev/null; then apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git tmux; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX); trap '\''rm -rf -- "$tmp"'\'' EXIT; git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"; mv -T "$tmp/repo" business-studio-starter; rmdir "$tmp"; trap - EXIT; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; test "$(git config --get remote.origin.url)" = https://github.com/yaroslav-aleksandrov/business-studio-starter.git; if test "$(git symbolic-ref --short HEAD)" != release/rootless-installer-rc2; then echo '\''This VPS uses another installer branch (e.g. RC1); automatic migration is not enabled.'\''; exit 1; fi; exec 7>&-; exec bash setup.sh --install-session'
 reboot_seen=0
 verify_seen=0
+retry_count=0
+# After first verified connection do not accept new host keys.
+common=(-F none -p 22 -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+report() {
+  local rc=$1 file="$HOME/business-studio-diagnostic.txt" tmp
+  tmp=$(mktemp "$HOME/.studio-diagnostic.XXXXXXXX")
+  { printf 'client_exit=%s\n' "$rc"; keyssh -o BatchMode=yes -T "root@$ip" 'cd /root/business-studio-starter && bash setup.sh --install-report' 2>/dev/null || printf 'server_report=unavailable\n'; } > "$tmp"
+  mv -f "$tmp" "$file"
+  printf 'Диагностика: %s\n' "$file"
+}
 while true; do
   rc=0
-  keyssh -tt "root@$ip" "$remote" || rc=$?
+  keyssh -o StrictHostKeyChecking=yes -tt "root@$ip" "$remote" || rc=$?
   case "$rc" in
     0) echo 'Установочные этапы завершены.'; exit 0 ;;
     75)
@@ -78,6 +88,15 @@ while true; do
       verify_seen=1
       echo 'Создаём новое защищённое подключение.'
       ;;
-    *) die "Установка остановилась (код $rc). Не переустанавливайте VPS; сохраните текст ошибки без секретов, исправьте причину и повторите эту программу." ;;
+    77) echo 'Сессия сохранена. Запустите эту же программу для продолжения.'; exit 0 ;;
+    78|255)
+      if (( retry_count >= 3 )); then report "$rc"; die 'Связь не восстановилась. Повторите ту же команду позже. Не переустанавливайте сервер.'; fi
+      delays=(5 15 30)
+      delay=${delays[$retry_count]}
+      retry_count=$((retry_count+1))
+      printf 'Восстановление соединения: попытка %s из 3 через %s секунд.\n' "$retry_count" "$delay"
+      sleep "$delay"
+      ;;
+    *) report "$rc"; die "Установка остановилась (код $rc). Не переустанавливайте VPS; передайте диагностический файл и повторите эту программу." ;;
   esac
 done

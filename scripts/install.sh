@@ -24,7 +24,11 @@ security_connection="$state/install-security-connection"
 install -d -o root -g root -m 700 "$state"
 [[ $(stat -c '%u:%a' "$state") == 0:700 ]] || die 'Неверные права каталога состояния.'
 exec 9>/run/lock/business-studio-install.lock
-flock -n 9 || die 'Другой единый установщик уже запущен.'
+if [[ -n ${TMUX:-} && $managed == 1 ]]; then
+  flock -w 25 9 || die 'Другой единый установщик уже запущен.'
+else
+  flock -n 9 || die 'Другой единый установщик уже запущен.'
+fi
 trap 'rc=$?; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
 
 confirm() {
@@ -45,7 +49,22 @@ save() {
   printf '%s\n' "$value" > "$temp"
   mv -T -- "$temp" "$file"
 }
-step() { bash "$base/setup.sh" "$1"; }
+step() {
+  # Quiet only non-interactive dependency installation. Do not capture any
+  # authorizations, device codes, PAT, HAPI passwords, or terminal transcript.
+  case "$1" in
+    --system-apply|--runtime-apply|--rootless-apply|--github-apply)
+      local output rc=0
+      output=$(mktemp /run/business-studio-step.XXXXXXXX)
+      printf '%s\n' 'Выполняется настройка; технический вывод будет показан при ошибке.'
+      bash "$base/setup.sh" "$1" >"$output" 2>&1 || rc=$?
+      if ((rc != 0)); then tail -n 30 "$output" >&2; fi
+      rm -f -- "$output"
+      return "$rc"
+      ;;
+    *) bash "$base/setup.sh" "$1" ;;
+  esac
+}
 advance() { save "$progress" "$1"; }
 as_dev() {
   runuser -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer LANG=C.UTF-8 PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin "$@"
@@ -72,7 +91,19 @@ fi
 
 while true; do
   stage=$(cat "$progress")
-  printf '\n=== Business Studio: %s ===\n' "$stage"
+  case "$stage" in
+    system|reboot) label='1/8 — Обновление системы';;
+    security|ssh-verify) label='2/8 — Защита сервера';;
+    runtime) label='3/8 — Установка ИИ-разработчика';;
+    rootless|github-install) label='4/8 — Среда приложений';;
+    codex-login) label='5/8 — Вход в ChatGPT';;
+    github-login|github-connect|git-identity) label='6/8 — Подключение GitHub';;
+    methodology) label='7/8 — Правила и навыки ИИ';;
+    hapi|defaults|https|acceptance) label='8/8 — Запуск и проверка Studio';;
+    complete) label='Готово';;
+    *) label='Неизвестный этап';;
+  esac
+  printf '\n=== Business Studio: %s (%s) ===\n' "$label" "$stage"
   case "$stage" in
     system)
       step --system-apply
@@ -175,7 +206,7 @@ while true; do
       ;;
     complete)
       printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
-      printf '%s\n' 'Установщик RC1: завершение этапов не означает приёмку. См. docs/install-guide.md и docs/release-rc1.md.'
+      printf '%s\n' 'Установщик RC2: завершение этапов не означает полную приёмку. См. docs/release-rc2.md.'
       if [[ $managed == 1 ]]; then step --login-info; fi
       exit 0
       ;;

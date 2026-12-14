@@ -31,7 +31,7 @@ foreach ($file in @($key,$pubPath)) {
 $parts = (Get-Content -LiteralPath $pubPath -Raw).Trim() -split '\s+'
 if ($parts.Count -lt 2 -or $parts[0] -ne 'ssh-ed25519' -or $parts[1] -notmatch '^[A-Za-z0-9+/=]+$') { Stop-Install 'Некорректный публичный ключ.' }
 $pub = 'ssh-ed25519 ' + $parts[1] + ' business-studio'
-$common = @('-F','none','-p','22','-o','StrictHostKeyChecking=ask','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3')
+$common = @('-F','none','-p','22','-o','StrictHostKeyChecking=ask','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
 $keyopts = @('-i',$key,'-o','IdentitiesOnly=yes','-o','PreferredAuthentications=publickey','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no')
 $target = "root@$ip"
 $connected = $false
@@ -68,9 +68,21 @@ function Test-SshPort {
     } catch { return $false }
     finally { $tcp.Dispose() }
 }
-$remote = 'set -eu; umask 077; id -u | grep -qx 0; if ! command -v git >/dev/null; then apt-get update && apt-get install -y git; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then git clone --branch release/rootless-installer-rc1 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; git config --get remote.origin.url | grep -Fxq https://github.com/yaroslav-aleksandrov/business-studio-starter.git; git symbolic-ref --short HEAD | grep -Fxq release/rootless-installer-rc1; if git status --porcelain | grep -q .; then echo ''Installer directory has local changes; stop.''; exit 1; fi; git rev-parse HEAD; exec bash setup.sh --install-managed'
+$remote = 'set -eu; umask 077; id -u | grep -qx 0; test ! -L /run/lock/business-studio-rc2-bootstrap.lock; exec 7>/run/lock/business-studio-rc2-bootstrap.lock; flock -w 120 7; if ! command -v git >/dev/null || ! command -v tmux >/dev/null; then apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git tmux; fi; cd /root; if test ! -e business-studio-starter && test ! -L business-studio-starter; then tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX); trap ''rm -rf -- "$tmp"'' EXIT; git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"; mv -T "$tmp/repo" business-studio-starter; rmdir "$tmp"; trap - EXIT; fi; test -d business-studio-starter && test ! -L business-studio-starter && test -O business-studio-starter; cd business-studio-starter; test "$(git config --get remote.origin.url)" = https://github.com/yaroslav-aleksandrov/business-studio-starter.git; if test "$(git symbolic-ref --short HEAD)" != release/rootless-installer-rc2; then echo ''This VPS uses another installer branch (e.g. RC1); automatic migration is not enabled.''; exit 1; fi; exec 7>&-; exec bash setup.sh --install-session'
 $rebootSeen = $false
 $verifySeen = $false
+$retryCount = 0
+$common = @('-F','none','-p','22','-o','StrictHostKeyChecking=yes','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+function Save-Diagnostic([int]$Code) {
+    $file = Join-Path $HOME 'business-studio-diagnostic.txt'
+    $lines = @("client_exit=$Code")
+    try {
+        $lines += & $sshExe @common @keyopts -o BatchMode=yes -T $target 'cd /root/business-studio-starter && bash setup.sh --install-report' 2>$null
+        if ($LASTEXITCODE -ne 0) { $lines += 'server_report=unavailable' }
+    } catch { $lines += 'server_report=unavailable' }
+    Set-Content -LiteralPath $file -Value $lines -Encoding UTF8
+    Write-Host "Диагностика: $file"
+}
 while ($true) {
     & $sshExe @common @keyopts -tt $target $remote
     $rc = $LASTEXITCODE
@@ -92,5 +104,13 @@ while ($true) {
         $verifySeen = $true
         Write-Host 'Создаём новое защищённое подключение.'
     }
-    else { Stop-Install "Установка остановилась (код $rc). Не переустанавливайте VPS; сохраните текст ошибки без секретов, исправьте причину и повторите эту программу." }
+    elseif ($rc -eq 77) { Write-Host 'Сессия сохранена. Запустите эту же программу для продолжения.'; exit 0 }
+    elseif ($rc -eq 78 -or $rc -eq 255) {
+        if ($retryCount -ge 3) { Save-Diagnostic $rc; Stop-Install 'Связь не восстановилась. Повторите ту же команду позже. Не переустанавливайте сервер.' }
+        $delay = @(5,15,30)[$retryCount]
+        $retryCount++
+        Write-Host "Восстановление соединения: попытка $retryCount из 3 через $delay секунд."
+        Start-Sleep -Seconds $delay
+    }
+    else { Save-Diagnostic $rc; Stop-Install "Установка остановилась (код $rc). Не переустанавливайте VPS; передайте диагностический файл и повторите эту программу." }
 }
