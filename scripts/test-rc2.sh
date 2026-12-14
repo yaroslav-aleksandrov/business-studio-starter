@@ -44,3 +44,13 @@ line=$(grep '^version=$(apt-cache madison docker-ce ' "$base/scripts/rootless.sh
 eval "$line"
 [[ $version == 5:29.10.2-1~ubuntu.24.04~noble ]]
 echo 'PASS Docker version lookup with large APT list'
+
+python3 - "$base" <<'PY'
+import base64, pathlib, re, sys
+base = pathlib.Path(sys.argv[1])
+for file in ("install-macos.sh", "install-windows.ps1"):
+    data = (base / file).read_text(encoding="utf-8-sig")
+    value = re.search(r"bash <\(printf %s ([A-Za-z0-9+/=]+) \| base64 -d\)", data)
+    assert value and base64.b64decode(value[1]) == (base / "scripts/bootstrap-remote.sh").read_bytes(), file
+print("PASS both embedded bootstraps match the audited source")
+PY

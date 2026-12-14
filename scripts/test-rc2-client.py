@@ -32,7 +32,7 @@ def scenario(codes, expected, require_report=False):
             '[[ "$*" == *"StrictHostKeyChecking=yes"* ]] || exit 99\n'
             'n=$(cat "$MOCK_STATE"); n=$((n+1)); echo "$n" > "$MOCK_STATE"\n'
             'IFS=, read -ra codes <<< "$MOCK_CODES"\n'
-            'exit "\${codes[n-1]:-99}"\n'
+            'exit "${codes[n-1]:-99}"\n'
         )
         for name in ("sleep", "nc", "ssh-keygen"):
             path = bindir / name
