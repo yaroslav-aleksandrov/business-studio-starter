@@ -32,6 +32,7 @@ jobs:
           python3 scripts/test-rc2-tmux.py
           python3 scripts/test-rc2-client.py
           python3 scripts/test-address.py
+          bash scripts/test-address-rollback.sh
       - name: RC2 isolated transient systemd service recovery
         timeout-minutes: 3
         run: sudo bash scripts/test-rc2-systemd.sh

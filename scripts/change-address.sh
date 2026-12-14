@@ -38,11 +38,19 @@ write_state() {
 rollback() {
   echo 'Восстанавливаем прежнюю конфигурацию Studio...'
   # Do not discard recovery information until every restore operation succeeds.
-  edit rollback || return 1
-  caddy_reload || return 1
-  usctl stop hapi-runner.service hapi-hub.service || return 1
-  edit settings-old || { usctl start hapi-hub.service hapi-runner.service || true; return 1; }
-  usctl start hapi-hub.service hapi-runner.service || return 1
+  local failed=0
+  if edit rollback; then
+    caddy_reload || failed=1
+  else
+    failed=1
+  fi
+  if usctl stop hapi-runner.service hapi-hub.service; then
+    edit settings-old || failed=1
+  else
+    failed=1
+  fi
+  usctl start hapi-hub.service hapi-runner.service || failed=1
+  [[ $failed == 0 ]] || return 1
   write_state "$marker" "$old" || return 1
   rm -f -- "$journal" || return 1
   echo "Прежняя конфигурация восстановлена: https://$old"

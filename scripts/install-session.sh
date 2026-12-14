@@ -92,7 +92,9 @@ if ! session_exists; then
   if [[ $mode == install && $(cat "$state/install-progress" 2>/dev/null || true) != complete && -n ${BUSINESS_STUDIO_REQUESTED_HOST:-} ]]; then
     requested=$BUSINESS_STUDIO_REQUESTED_HOST
     read -r remote_address remote_port local_ip local_port <<< "$SSH_CONNECTION"
+    [[ ! -L $state ]] || die 'Неожиданная ссылка каталога состояния.'
     install -d -o root -g root -m 700 "$state"
+    [[ $(stat -c '%u:%a' "$state") == 0:700 ]] || die 'Некорректные права каталога состояния.'
     [[ ! -L $state/install-requested-host && ! -L $state/https-origin ]] || die 'Некорректный файл адреса.'
     if [[ -f $state/https-origin ]]; then
       requested=$(cat "$state/https-origin")
