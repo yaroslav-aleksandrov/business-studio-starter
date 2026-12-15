@@ -2,6 +2,12 @@
 set -Eeuo pipefail
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [[ $# -le 1 ]] || { echo 'Допустим один аргумент.' >&2; exit 1; }
+if [[ $base == /root/business-studio-maintenance-rc2 ]]; then
+  case "${1:-}" in
+    --install-session|--install-report|--address-info|--help|-h) ;;
+    *) echo 'Каталог обслуживания RC1: первоначальная установка и обновление компонентов запрещены.' >&2; exit 1 ;;
+  esac
+fi
 case "${1:---system-check}" in
   --install) exec bash "$base/scripts/install.sh" ;;
   --install-managed) exec bash "$base/scripts/install.sh" --managed ;;

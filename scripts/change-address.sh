@@ -10,7 +10,7 @@ base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 state=/var/lib/business-studio
 marker=$state/https-origin
 journal=$state/address-change-pending
-[[ $(cat "$state/install-progress") == complete && -f $marker && ! -L $marker && ! -L $journal ]] || die 'Требуется завершённая установка RC2.'
+[[ $(cat "$state/install-progress") == complete && -f $marker && ! -L $marker && ! -L $journal ]] || die 'Требуется завершённая стандартная установка RC1 или RC2.'
 exec 9>/run/lock/business-studio-install.lock
 flock -w 25 9 || die 'Другой установщик работает.'
 read -r remote_address remote_port local_ip local_port <<< "$SSH_CONNECTION"
@@ -19,6 +19,19 @@ uid=$(id -u developer)
 [[ $uid != 0 && $(id -Gn developer) == developer ]] || die 'Неожиданный пользователь.'
 as_dev() { runuser -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer PATH=/usr/bin:/bin LANG=C.UTF-8 "$@" 9>&-; }
 usctl() { as_dev env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" systemctl --user --no-pager "$@"; }
+# Check compatibility of live components before touching routes/settings.
+if [[ ! -f $journal ]]; then
+[[ $(caddy version) == "v2.11.9 "* ]] || die 'Неожиданная версия Caddy; смена адреса не выполняется.'
+[[ $(as_dev /opt/business-node/24.24.0/bin/node --version) == v24.24.0 ]] ||
+  die 'Неожиданная версия Node.js; смена адреса не выполняется.'
+[[ $(as_dev env PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin hapi --version) == *0.37.3* ]] ||
+  die 'Неожиданная версия HAPI; смена адреса не выполняется.'
+[[ $(systemctl show business-studio-caddy.service -p User --value) == developer &&
+   $(stat -c '%a:%U:%G' /run/business-studio-caddy/admin.sock 2>/dev/null) == 600:developer:developer &&
+   -z $(ss -H -ltn 'sport = :2019') &&
+   $(ss -H -ltn 'sport = :3006' | awk '{print $4}') == 127.0.0.1:3006 ]] ||
+  die 'Конфигурация служб отличается от штатной; смена адреса не выполняется.'
+fi
 config=/home/developer/.config/business-studio/caddy/Caddyfile
 caddy_reload() {
   as_dev caddy validate --config "$config" --adapter caddyfile >/dev/null 2>&1 &&

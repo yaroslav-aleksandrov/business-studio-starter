@@ -7,7 +7,16 @@ export LC_ALL=C.UTF-8
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die 'Требуется root.'
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-[[ $base == /root/business-studio-starter ]] || die 'Неожиданный каталог установщика.'
+case "$base" in
+  /root/business-studio-starter) ;;
+  /root/business-studio-maintenance-rc2)
+    [[ ${BUSINESS_STUDIO_SESSION_MODE:-install} == change ]] ||
+      die 'Этот каталог предназначен только для смены адреса завершённой RC1.'
+    source "$base/scripts/maintenance-guard.sh"
+    check_legacy_install || die 'Исходная установка RC1 не соответствует требованиям обслуживания.'
+    ;;
+  *) die 'Неожиданный каталог установщика.' ;;
+esac
 run=/run/business-studio-rc2
 sock=$run/tmux.sock
 state=/var/lib/business-studio
