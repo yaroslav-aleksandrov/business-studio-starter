@@ -1,4 +1,4 @@
-# Business Studio Starter Kit — RC1
+# Business Studio Starter Kit — RC2
 
 **Кандидат на контрольную установку, не готовый релиз.** Целевая архитектура: Ubuntu 24.04 LTS x86-64, HAPI, Codex CLI, GitHub, Rootless Docker / Compose и Caddy без root. Один участник — один VPS — единая доверенная среда. Coolify и CloudCLI не входят в установщик. Один секрет доступа к HAPI, без второго шлюзового пароля.
 
@@ -10,7 +10,7 @@
 
 ```bash
 cd /root
-git clone --branch release/rootless-installer-rc1 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git
+git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git
 cd business-studio-starter
 git rev-parse HEAD
 bash setup.sh --install
@@ -18,10 +18,10 @@ bash setup.sh --install
 
 Зафиксируйте SHA. После предусмотренной установщиком перезагрузки подключитесь снова и повторите ту же команду. Установщик сохраняет этапы, не предназначен для обновления или миграции существующего VPS.
 
-[Пошаговая инструкция](docs/install-guide.md) · [Архитектура](docs/architecture.md) · [Публикация приложений](docs/app-deployment.md) · [Статус и приёмка RC1](docs/release-rc1.md) · [Методология](docs/methodology.md) · [GitHub](docs/git-projects.md)
+[Пошаговая инструкция](docs/install-guide.md) · [Архитектура](docs/architecture.md) · [Публикация приложений](docs/app-deployment.md) · [Статус и приёмка RC2](docs/release-rc2.md) · [Методология](docs/methodology.md) · [GitHub](docs/git-projects.md)
 
 `bash setup.sh --status` — диагностика установленной среды. `bash setup.sh --help` — отдельные режимы. Не выполнять архивные сценарии CloudCLI, Coolify и миграции на чистой установке. Секреты вводятся владельцем локально и никогда не публикуются.
 
-Системные обновления безопасности Ubuntu — штатные. Обновление версий платформы, перенос существующего Studio с IP на домен и восстановление на другом VPS пока не входят в RC1; они не должны ломать проекты и данные. См. статус приёмки.
+Системные обновления безопасности Ubuntu — штатные. Обновление версий платформы, восстановление на другом VPS пока не входят в RC2; они не должны ломать проекты и данные. См. статус приёмки. Смена адреса Studio — [отдельный режим обслуживания](docs/change-address.md), требует чистой приёмки.
 
-[План RC2 и критерии приёмки после первых пользовательских испытаний](docs/release-rc2.md).
+[Реализация RC2 и критерии приёмки после первых пользовательских испытаний](docs/release-rc2.md).

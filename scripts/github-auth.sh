@@ -35,15 +35,14 @@ case "$1" in
   --login)
     [[ -t 0 ]] || die "Нужен интерактивный терминал."
     [[ ! -e $file && ! -L $file ]] || die "Файл токена уже существует. Не перезаписываем; используйте --github-status или --github-rotate."
-    printf "Имя личного аккаунта GitHub: "
-    IFS= read -r expected
-    [[ $expected =~ ^[[:alnum:]-]+$ ]] || die "Некорректное имя аккаунта."
     printf "%s\n" "Откройте в браузере: https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=none&contents=write&repository_creation=write" "Базовый срок: No expiration (без срока действия), если разрешено GitHub. При желании выберите ограниченный срок. Проверьте Resource owner, Repository access, Contents — Read and write и Repository creation — Write (если доступно). Если последнее право не подставилось, выберите его вручную. Не выдавайте лишние права."
     printf "Вставьте fine-grained PAT (ввод скрыт) и нажмите Enter: "
     IFS= read -rs token
     printf "\n"
     check_login
-    [[ ${login,,} == "${expected,,}" ]] || die "Токен принадлежит другому аккаунту; не сохранён."
+    printf "Подключаем личный аккаунт GitHub: %s\nЭто ваш аккаунт? Enter — подтвердить, 0 — отменить: " "$login"
+    IFS= read -r answer
+    [[ -z $answer || $answer == 1 ]] || die "Подключение отменено; токен не сохранён."
     [[ ! -L $HOME/.config && ! -L $dir ]] || die "Неожиданная символическая ссылка."
     mkdir -p -m 700 "$dir"
     [[ $(stat -c "%u:%a" "$dir") == "$(id -u):700" ]] || die "Некорректные права каталога."

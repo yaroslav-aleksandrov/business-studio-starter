@@ -24,6 +24,20 @@ jobs:
       - name: Isolated methodology install and regression checks
         timeout-minutes: 5
         run: bash scripts/test-methodology.sh
+      - name: RC2 reconnect and update regression tests
+        timeout-minutes: 5
+        run: |
+          command -v tmux >/dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
+          bash scripts/test-rc2.sh
+          python3 scripts/test-rc2-tmux.py
+          python3 scripts/test-rc2-client.py
+          python3 scripts/test-address.py
+          bash scripts/test-address-rollback.sh
+      - name: RC2 isolated transient systemd service recovery
+        timeout-minutes: 3
+        run: |
+          sudo bash scripts/test-rc2-systemd.sh
+          sudo bash scripts/test-legacy-maintenance.sh
 
   windows-syntax:
     runs-on: windows-latest
@@ -35,5 +49,20 @@ jobs:
           $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-windows.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; exit 1 }
+          if ($errors.Count -gt 0) { $errors | Format-List Message,Extent | Out-String | Write-Host; exit 1 }
           Write-Host 'PowerShell syntax: PASS'
+
+      - name: Native Windows OpenSSH empty passphrase
+        shell: powershell
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP 'studio-synthetic-test-key'
+          $keygen = (Get-Command ssh-keygen.exe -ErrorAction Stop).Source
+          try {
+              & $keygen -t ed25519 -a 64 -f $key -C synthetic-test -N '""'
+              if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath "$key.pub")) { throw 'Empty passphrase generation failed' }
+              & $keygen -y -P '""' -f $key | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw 'Empty passphrase verification failed' }
+              Write-Host 'PASS native Windows key generation without passphrase'
+          } finally {
+              Remove-Item -LiteralPath $key,"$key.pub" -ErrorAction SilentlyContinue
+          }

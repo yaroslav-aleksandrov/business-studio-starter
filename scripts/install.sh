@@ -24,8 +24,20 @@ security_connection="$state/install-security-connection"
 install -d -o root -g root -m 700 "$state"
 [[ $(stat -c '%u:%a' "$state") == 0:700 ]] || die 'Неверные права каталога состояния.'
 exec 9>/run/lock/business-studio-install.lock
-flock -n 9 || die 'Другой единый установщик уже запущен.'
-trap 'rc=$?; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
+if [[ -n ${TMUX:-} && $managed == 1 ]]; then
+  flock -w 25 9 || die 'Другой единый установщик уже запущен.'
+else
+  flock -n 9 || die 'Другой единый установщик уже запущен.'
+fi
+# Persist only stage + numeric exit status, never shell commands or output.
+record_error() {
+  local rc=$1 temp
+  temp=$(mktemp "$state/.error.XXXXXXXX") || return 0
+  printf '%s %s\n' "${stage:-preparation}" "$rc" > "$temp"
+  mv -T -- "$temp" "$state/install-last-error"
+}
+rm -f -- "$state/install-last-error"
+trap 'rc=$?; record_error "$rc" || true; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
 
 confirm() {
   local reply
@@ -45,8 +57,32 @@ save() {
   printf '%s\n' "$value" > "$temp"
   mv -T -- "$temp" "$file"
 }
-step() { bash "$base/setup.sh" "$1"; }
+step() {
+  # Quiet only non-interactive dependency installation. Do not capture any
+  # authorizations, device codes, PAT, HAPI passwords, or terminal transcript.
+  case "$1" in
+    --system-apply|--runtime-apply|--rootless-apply|--github-apply)
+      local output rc=0
+      output=$(mktemp /run/business-studio-step.XXXXXXXX)
+      printf '%s\n' 'Выполняется настройка; технический вывод будет показан при ошибке.'
+      bash "$base/setup.sh" "$1" 9>&- >"$output" 2>&1 || rc=$?
+      if ((rc != 0)); then tail -n 30 "$output" >&2; fi
+      rm -f -- "$output"
+      return "$rc"
+      ;;
+    *) bash "$base/setup.sh" "$1" 9>&- ;;
+  esac
+}
 advance() { save "$progress" "$1"; }
+browser_handoff() {
+  local marker="$state/install-browser-$1" code=$2
+  [[ $managed == 1 && ${BUSINESS_STUDIO_BROWSER_HANDOFF:-0} == 1 ]] || return 0
+  [[ ! -L $marker ]] || die 'Неожиданная ссылка состояния браузера.'
+  if [[ ! -e $marker ]]; then
+    save "$marker" opened-once
+    exit "$code"
+  fi
+}
 as_dev() {
   runuser -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer LANG=C.UTF-8 PATH=/opt/business-node/24.24.0/bin:/home/developer/.local/bin:/usr/bin:/bin "$@"
 }
@@ -62,6 +98,7 @@ if [[ ! -e $progress ]]; then
     die 'Обнаружена существующая среда. --install только для нового выделенного VPS; используйте отдельные этапы для обслуживания.'
   fi
   step --system-check
+  bash "$base/scripts/preflight.sh" 9>&-
   if [[ $managed == 0 ]]; then
     confirm 'Это новый выделенный VPS, нужные данные сохранены, этап 0 (независимый SSH-вход root только по ключу) пройден и аварийная консоль провайдера доступна?'
   else
@@ -72,7 +109,19 @@ fi
 
 while true; do
   stage=$(cat "$progress")
-  printf '\n=== Business Studio: %s ===\n' "$stage"
+  case "$stage" in
+    system|reboot) label='1/8 — Обновление системы';;
+    security|ssh-verify) label='2/8 — Защита сервера';;
+    runtime) label='3/8 — Установка ИИ-разработчика';;
+    rootless|github-install) label='4/8 — Среда приложений';;
+    codex-login) label='5/8 — Вход в ChatGPT';;
+    github-login|github-connect|git-identity) label='6/8 — Подключение GitHub';;
+    methodology) label='7/8 — Правила и навыки ИИ';;
+    hapi|defaults|https|acceptance) label='8/8 — Запуск и проверка Studio';;
+    complete) label='Готово';;
+    *) label='Неизвестный этап';;
+  esac
+  printf '\n=== Business Studio: %s (%s) ===\n' "$label" "$stage"
   case "$stage" in
     system)
       step --system-apply
@@ -132,6 +181,7 @@ while true; do
       ;;
     codex-login)
       if ! step --codex-status; then
+        browser_handoff codex 79
         step --codex-login
         step --codex-status
       fi
@@ -139,6 +189,7 @@ while true; do
       ;;
     github-login)
       if [[ ! -e /home/developer/.config/business-studio/github-token && ! -L /home/developer/.config/business-studio/github-token ]]; then
+        browser_handoff github 80
         printf '%s\n' 'Создайте fine-grained PAT по docs/git-projects.md. Не вставляйте секреты в чат или команды.'
         step --github-login
       fi
@@ -175,7 +226,7 @@ while true; do
       ;;
     complete)
       printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
-      printf '%s\n' 'Установщик RC1: завершение этапов не означает приёмку. См. docs/install-guide.md и docs/release-rc1.md.'
+      printf '%s\n' 'Установщик RC2: завершение этапов не означает полную приёмку. См. docs/release-rc2.md.'
       if [[ $managed == 1 ]]; then step --login-info; fi
       exit 0
       ;;

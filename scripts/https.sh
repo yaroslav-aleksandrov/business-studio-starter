@@ -30,34 +30,16 @@ else
   if [[ ${BUSINESS_STUDIO_MANAGED:-0} == 1 ]]; then
     read -r remote_address remote_port ip local_port <<< "$SSH_CONNECTION"
     [[ -n $ip && $local_port == 22 ]] || die 'Не удалось определить IPv4 сервера.'
+    if [[ -f $state/install-requested-host && ! -L $state/install-requested-host ]]; then
+      ip=$(cat "$state/install-requested-host")
+    fi
     printf 'Адрес Business Studio: https://%s\n' "$ip"
   else
     read -rp 'Публичный IPv4 или готовый DNS-адрес Studio (например, studio.example.org): ' ip
   fi
 fi
-python3 - "$ip" <<'PY'
-import ipaddress, json, subprocess, sys, re, socket
-host = sys.argv[1]
-try:
-    ip = ipaddress.IPv4Address(host)
-except ValueError:
-    if len(host)>253 or "." not in host or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", x) for x in host.split(".")):
-        raise SystemExit("Некорректное DNS-имя; используйте lowercase ASCII/Punycode")
-    addresses = json.loads(subprocess.check_output(["ip","-j","address","show"]))
-    local = {a["local"] for link in addresses for a in link.get("addr_info",[]) if ipaddress.ip_address(a["local"]).is_global}
-    try:
-        resolved = {a[4][0] for a in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)}
-    except socket.gaierror:
-        raise SystemExit("DNS ещё не настроен")
-    if not resolved or not resolved <= local or not any(":" not in x for x in resolved):
-        raise SystemExit("DNS должен указывать только на публичные адреса этого VPS, включая IPv4")
-    raise SystemExit(0)
-if not ip.is_global or ip.is_multicast or ip.is_reserved:
-    raise SystemExit("Нужен публичный unicast IPv4")
-addresses = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show"]))
-if not any(a.get("local") == str(ip) for link in addresses for a in link.get("addr_info", [])):
-    raise SystemExit("IPv4 не назначен интерфейсу сервера; NAT-сценарий требует отдельной процедуры")
-PY
+base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+timeout 20s python3 "$base/validate-host.py" "$ip"
 origin="https://$ip"
 config="$home/.config/business-studio/caddy/Caddyfile"
 socket=/run/business-studio-caddy/admin.sock
@@ -267,48 +249,9 @@ for ((i=0;i<60;i++)); do
   sleep 2
 done
 [[ $ready == 1 ]] || die 'Публично доверенный TLS пока не готов. Caddy оставлен запущенным для ACME; повторите этап после диагностики. Не игнорируйте ошибки сертификата.'
-as_dev python3 - "$ip" <<'PY'
-import http.client, json, pathlib, ssl, sys
-ip = sys.argv[1]
-def req(method, path, body=None, headers=None):
-    c = http.client.HTTPSConnection(ip, timeout=5, context=ssl.create_default_context())
-    try:
-        c.request(method, path, body, headers or {})
-        r = c.getresponse()
-        return r.status, r.read()
-    finally:
-        c.close()
-ctx=ssl.create_default_context()
-c=http.client.HTTPSConnection(ip, timeout=5, context=ctx)
-c.connect()
-cert=c.sock.getpeercert()
-issuer=dict(x for group in cert["issuer"] for x in group)
-c.close()
-if issuer.get("organizationName") != "Let's Encrypt":
-    raise SystemExit("Unexpected certificate issuer")
-print("TLS issuer: Let's Encrypt")
-print("TLS expires:", cert["notAfter"])
-c=http.client.HTTPConnection(ip, timeout=5)
-c.request("GET", "/")
-r=c.getresponse()
-if r.status not in (301,302,307,308) or r.getheader("Location") != "https://"+ip+"/":
-    raise SystemExit("HTTP redirect check failed")
-c.close()
-print("HTTP -> HTTPS: OK")
-status,_=req("GET","/api/machines")
-if status!=401:
-    raise SystemExit("Unauthenticated HTTPS API not denied")
-print("Unauthenticated HTTPS API: denied (401)")
-token=json.loads((pathlib.Path.home()/".hapi/settings.json").read_text())["cliApiToken"]
-status,data=req("POST","/api/auth",json.dumps({"accessToken":token}),{"Content-Type":"application/json","Origin":"https://"+ip})
-if status!=200:
-    raise SystemExit("HTTPS authentication failed: HTTP "+str(status))
-jwt=json.loads(data)["token"]
-status,data=req("GET","/api/machines",headers={"Authorization":"Bearer "+jwt,"Origin":"https://"+ip})
-if status!=200 or not json.loads(data)["machines"]:
-    raise SystemExit("Runner unavailable through HTTPS")
-print("HTTPS authentication and machine API: OK")
-PY
+read -r remote_address remote_port local_ip local_port <<< "$SSH_CONNECTION"
+[[ -n $local_ip ]] || die 'Не удалось определить адрес проверки HTTPS.'
+as_dev python3 - "$ip" "$local_ip" auth < "$base/verify-address.py"
 systemctl is-active business-studio-caddy.service
 systemctl is-enabled business-studio-caddy.service
 ufw status verbose
