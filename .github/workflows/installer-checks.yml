@@ -35,7 +35,9 @@ jobs:
           bash scripts/test-address-rollback.sh
       - name: RC2 isolated transient systemd service recovery
         timeout-minutes: 3
-        run: sudo bash scripts/test-rc2-systemd.sh
+        run: |
+          sudo bash scripts/test-rc2-systemd.sh
+          sudo bash scripts/test-legacy-maintenance.sh
 
   windows-syntax:
     runs-on: windows-latest

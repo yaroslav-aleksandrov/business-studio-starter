@@ -102,17 +102,9 @@ if ! deps_ready; then
   echo 'Preparing the persistent installation session...'
   # systemd owns the APT process, even if the SSH client or this waiter dies.
   # The bootstrap flock is not inherited by the transient service or waiter.
-  if [[ $mode == change ]]; then
-    # Refuse a plan that updates/removes existing packages.
-    plan=$(apt-get -s --no-remove --no-upgrade install git tmux python3 </dev/null)
-    if grep -Eq '^Inst [^ ]+ \[|^Remv ' <<< "$plan"; then
-      echo 'Prerequisite installation would update existing packages; maintenance stopped.'
-      exit 1
-    fi
-  fi
   systemd-run --quiet --wait --collect --unit="$deps_unit" --property=Type=exec \
     --property=KillMode=control-group \
-    /bin/bash -euc 'export DEBIAN_FRONTEND=noninteractive; apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update </dev/null; apt-get -o DPkg::Lock::Timeout=300 -y --no-remove --no-upgrade install git tmux python3 </dev/null' 7>&- ||
+    /bin/bash -euc 'export DEBIAN_FRONTEND=noninteractive; apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update </dev/null; if [[ $1 == change ]]; then plan=$(apt-get -s --no-remove --no-upgrade install git tmux python3 </dev/null); if grep -Eq "^Inst [^ ]+ \[|^Remv " <<< "$plan"; then echo "Prerequisites would update existing packages; maintenance stopped."; exit 1; fi; fi; apt-get -o DPkg::Lock::Timeout=300 -y --no-remove --no-upgrade install git tmux python3 </dev/null' bash "$mode" 7>&- ||
       { echo 'Prerequisite installation failed; repeat the same launcher after checking connectivity.'; exit 1; }
   deps_ready || { echo 'Git or tmux not configured.'; exit 1; }
 fi
