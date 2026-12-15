@@ -26,6 +26,7 @@ install_rules() {
         2495891d57034df3c548577cd9cf7631c58f9ced) previous=v0.1 ;;
         01cba92e3a03a4696fad9d378e392bb5916c79e8|09713665eff54351d7b088de4a7611ce5404c67e) previous=v0.2 ;;
         4d7a6338820182897b73006ed5f62950e0b71b32) previous=v0.5 ;;
+        ce2941c77b34b678f059c427a7f15c257f716955) previous=v0.6 ;;
         *)
         echo "Существующий AGENTS.md отличается от известных редакций; не перезаписан." >&2
         exit 1 ;;

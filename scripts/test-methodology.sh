@@ -16,11 +16,15 @@ rules
 cmp "$target" "$base/methodology/AGENTS.md"
 [[ $(stat -c %a "$target") == 600 ]]
 if [[ -n ${2:-} ]]; then
-    # Optional historical AGENTS.md from a local RC1 checkout.
+    # Optional historical AGENTS.md from a previous release.
     cp "$2" "$target"
     rules
     cmp "$target" "$base/methodology/AGENTS.md"
     cmp "$2" "$target".*.bak
+    rules
+    backups=("$target".*.bak)
+    [[ ${#backups[@]} == 1 ]]
+    cmp "$2" "${backups[0]}"
 fi
 printf 'custom\n' > "$target"
 reject rules
