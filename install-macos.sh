@@ -83,7 +83,53 @@ chmod 600 "$key"
 read -r kind body rest < "$key.pub"
 [[ $kind == ssh-ed25519 && $body =~ ^[A-Za-z0-9+/=]+$ ]] || die 'Некорректный публичный ключ.'
 pub="ssh-ed25519 $body business-studio"
-common=(-F none -p 22 -o StrictHostKeyChecking=ask -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+common_base=(-F none -p 22 -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+# A confirmed replacement is pinned separately for this installer/IP. Do not
+# delete the user's existing known_hosts entries or trust a keyscan by itself.
+host_pin="$HOME/.ssh/business-studio-$ip-hostkey"
+host_opts=(-o UpdateHostKeys=no)
+host_policy=ask
+use_host_pin() {
+  [[ -f $host_pin && ! -L $host_pin && -O $host_pin ]] || die 'Нестандартный файл ключа сервера; остановка.'
+  host_opts=(-o "UserKnownHostsFile=~/.ssh/business-studio-$ip-hostkey" -o GlobalKnownHostsFile=none -o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no)
+  host_policy=yes
+}
+if [[ -e $host_pin || -L $host_pin ]]; then use_host_pin; fi
+recover_host_key() (
+  # No secrets are sent to the unverified host. The owner must obtain the
+  # expected fingerprint independently, from the authenticated VPS console.
+  printf '%s\n' 'Ключ SSH-сервера изменился. Такое бывает после переустановки Ubuntu.' \
+    'Если вы не переустанавливали сервер и не согласовывали замену ключа, остановитесь и обратитесь к провайдеру.' \
+    "Если замена ожидаема, откройте аварийную консоль VPS $ip в панели провайдера и выполните:" \
+    "ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print \$2}'"
+  read -rp 'Вставьте полученный в консоли отпечаток SHA256 (Enter — остановить): ' expected
+  [[ $expected =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || die 'Проверка не подтверждена. Ключ сервера не изменён.'
+  command -v ssh-keyscan >/dev/null || die 'Не найден ssh-keyscan; используйте справку SSH.'
+  local scanned keyline fingerprint tmp
+  scanned=$(ssh-keyscan -T 5 -p 22 -t ed25519 "$ip" 2>/dev/null) || die 'Не удалось получить ключ сервера; проверьте доступность VPS.'
+  # Accept exactly one key for this exact address and algorithm.
+  [[ $scanned != *$'\n'* && $scanned == "$ip ssh-ed25519 "* ]] || die 'Не удалось однозначно определить ключ сервера.'
+  keyline=${scanned#"$ip ssh-ed25519 "}
+  [[ $keyline =~ ^[A-Za-z0-9+/=]+$ ]] || die 'Некорректный ключ сервера.'
+  tmp=$(mktemp "$HOME/.ssh/.studio-hostkey.XXXXXXXX") || die 'Не удалось создать временный файл ключа.'
+  trap 'rm -f -- "$tmp"' EXIT
+  printf '%s ssh-ed25519 %s\n' "$ip" "$keyline" > "$tmp" || die 'Не удалось записать временный файл ключа.'
+  fingerprint=$(ssh-keygen -E sha256 -lf "$tmp" | awk 'NR==1 {print $2}') || die 'Не удалось вычислить отпечаток ключа.'
+  [[ $fingerprint == "$expected" ]] || die 'Отпечаток не совпал. Подключение остановлено; проверьте адрес и консоль провайдера. Старый ключ сохранён.'
+  [[ ! -L $host_pin && ( ! -e $host_pin || ( -f $host_pin && -O $host_pin ) ) ]] || die 'Нестандартный файл ключа сервера; остановка.'
+  mv -f -- "$tmp" "$host_pin" || die 'Не удалось сохранить проверенный ключ.'
+  printf '%s\n' 'Отпечаток совпал. Новый проверенный ключ сохранён для Business Studio; продолжаем установку.'
+)
+# A non-authenticating probe distinguishes host-key rejection from an ordinary
+# authentication failure. Never prompt for credentials during this probe.
+probe=$(LC_ALL=C ssh "${common_base[@]}" "${host_opts[@]}" -o StrictHostKeyChecking=yes -o BatchMode=yes -o PreferredAuthentications=none -o PubkeyAuthentication=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o GSSAPIAuthentication=no -o HostbasedAuthentication=no -o UpdateHostKeys=no -T "root@$ip" exit 2>&1) || true
+if [[ $probe == *'REVOKED HOST KEY DETECTED'* ]]; then
+  die 'Ключ сервера отозван. Не продолжайте подключение; обратитесь к провайдеру.'
+elif [[ $probe == *'REMOTE HOST IDENTIFICATION HAS CHANGED'* ]]; then
+  recover_host_key || exit 1
+  use_host_pin
+fi
+common=("${common_base[@]}" "${host_opts[@]}" -o "StrictHostKeyChecking=$host_policy")
 keyopts=(-i "$key" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no)
 keyssh() { ssh "${common[@]}" "${keyopts[@]}" "$@"; }
 connected=0
@@ -92,7 +138,7 @@ if [[ $new == 0 ]]; then
   if keyssh -T "root@$ip" 'id -u | grep -qx 0'; then connected=1; fi
 fi
 if [[ $connected == 0 ]]; then
-  printf '%s\n' 'Если SSH сообщает о смене ключа сервера, остановитесь. Не обходите предупреждение.'
+  printf '%s\n' 'Если SSH сообщает о смене ключа сервера, остановитесь и запустите установщик заново для проверки отпечатка.'
   printf '%s\n' 'Публичный ключ (его можно передать только вашему провайдеру):' "$pub"
   if command -v pbcopy >/dev/null && printf '%s\n' "$pub" | pbcopy; then echo 'Ключ скопирован.'; fi
   printf '%s\n' '1 — добавлю этот ключ в панели провайдера для root.' '2 — у меня есть первоначальный пароль root от провайдера; установить ключ автоматически.' '0 — остановить.'
@@ -131,7 +177,7 @@ browser_codex=0
 browser_github=0
 retry_count=0
 # After first verified connection do not accept new host keys.
-common=(-F none -p 22 -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+common=("${common_base[@]}" "${host_opts[@]}" -o StrictHostKeyChecking=yes)
 report() {
   local rc=$1 file="$HOME/business-studio-diagnostic.txt" tmp
   tmp=$(mktemp "$HOME/.studio-diagnostic.XXXXXXXX")

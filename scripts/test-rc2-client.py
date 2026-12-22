@@ -30,6 +30,7 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
         ssh = bindir / "ssh"
         ssh.write_text(
             '#!/bin/bash\n'
+            'if [[ "$*" == *"PreferredAuthentications=none"* ]]; then exit 255; fi\n'
             'if [[ "$*" == *"id -u | grep"* ]]; then exit 0; fi\n'
             'if [[ "$*" == *"--address-info"* ]]; then echo "$MOCK_ADDRESS"; exit 0; fi\n'
             'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; echo "UNEXPECTED_SYNTHETIC_SECRET"; exit 0; fi\n'

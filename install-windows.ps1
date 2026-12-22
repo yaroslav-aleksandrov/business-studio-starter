@@ -73,9 +73,62 @@ foreach ($file in @($key,$pubPath)) {
 $parts = (Get-Content -LiteralPath $pubPath -Raw).Trim() -split '\s+'
 if ($parts.Count -lt 2 -or $parts[0] -ne 'ssh-ed25519' -or $parts[1] -notmatch '^[A-Za-z0-9+/=]+$') { Stop-Install 'Некорректный публичный ключ.' }
 $pub = 'ssh-ed25519 ' + $parts[1] + ' business-studio'
-$common = @('-F','none','-p','22','-o','StrictHostKeyChecking=ask','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+$commonBase = @('-F','none','-p','22','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+# Pin a verified replacement only for this installer/IP. Preserve the user's
+# ordinary known_hosts file, including entries for unrelated connections.
+$hostPin = Join-Path $sshDir "business-studio-$ip-hostkey"
+$hostOpts = @('-o','UpdateHostKeys=no')
+$hostPolicy = 'ask'
+function Get-HostPinItem {
+    $item = Get-Item -LiteralPath $hostPin -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint))) { Stop-Install 'Нестандартный файл ключа сервера; остановка.' }
+    return $item
+}
+function Use-HostPin {
+    if (!(Get-HostPinItem)) { Stop-Install 'Файл проверенного ключа сервера не найден; остановка.' }
+    # The SSH client expands ~ itself, so paths with spaces work in PS 5.1 too.
+    $script:hostOpts = @('-o',"UserKnownHostsFile=~/.ssh/business-studio-$ip-hostkey",'-o','GlobalKnownHostsFile=none','-o','HostKeyAlgorithms=ssh-ed25519','-o','UpdateHostKeys=no')
+    $script:hostPolicy = 'yes'
+}
+function Recover-HostKey {
+    $ErrorActionPreference = 'Continue' # Native stderr is expected during keyscan.
+    Write-Host 'Ключ SSH-сервера изменился. Такое бывает после переустановки Ubuntu.'
+    Write-Host 'Если вы не переустанавливали сервер и не согласовывали замену ключа, остановитесь и обратитесь к провайдеру.'
+    Write-Host "Если замена ожидаема, откройте аварийную консоль VPS $ip в панели провайдера и выполните:"
+    Write-Host "ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print `$2}'"
+    $expected = (Read-Host 'Вставьте полученный в консоли отпечаток SHA256 (Enter — остановить)').Trim()
+    if ($expected -cnotmatch '^SHA256:[A-Za-z0-9+/]{43}$') { Stop-Install 'Проверка не подтверждена. Ключ сервера не изменён.' }
+    $scan = Get-Command ssh-keyscan.exe -ErrorAction SilentlyContinue
+    if (!$scan) { Stop-Install 'Не найден ssh-keyscan; используйте справку SSH.' }
+    $rows = @(& $scan.Source -T 5 -p 22 -t ed25519 $ip 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $rows.Count -ne 1 -or $rows[0] -cnotmatch ('^' + [regex]::Escape($ip) + ' ssh-ed25519 [A-Za-z0-9+/=]+$')) { Stop-Install 'Не удалось однозначно определить ключ сервера; проверьте доступность VPS.' }
+    $tmp = Join-Path $sshDir ('.studio-hostkey-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType File -Path $tmp -ErrorAction Stop | Out-Null
+        Set-Content -LiteralPath $tmp -Value $rows[0] -Encoding ASCII -ErrorAction Stop
+        $info = @(& $keygenExe -E sha256 -lf $tmp 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $info.Count -ne 1) { Stop-Install 'Не удалось вычислить отпечаток ключа.' }
+        $fingerprint = ($info[0] -split '\s+')[1]
+        if ($fingerprint -cne $expected) { Stop-Install 'Отпечаток не совпал. Подключение остановлено; проверьте адрес и консоль провайдера. Старый ключ сохранён.' }
+        if (Get-HostPinItem) { [IO.File]::Replace($tmp,$hostPin,($tmp + '.previous')) }
+        else { [IO.File]::Move($tmp,$hostPin) }
+    } catch { Stop-Install 'Не удалось сохранить проверенный ключ сервера; остановка.' }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    Write-Host 'Отпечаток совпал. Новый проверенный ключ сохранён для Business Studio; продолжаем установку.'
+}
+function Get-HostKeyProbe {
+    $ErrorActionPreference = 'Continue'
+    # No password, private key, agent identity, or other credential is offered.
+    $output = @(& $sshExe @commonBase @hostOpts -o StrictHostKeyChecking=yes -o BatchMode=yes -o PreferredAuthentications=none -o PubkeyAuthentication=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o GSSAPIAuthentication=no -o HostbasedAuthentication=no -o UpdateHostKeys=no -T $target exit 2>&1)
+    return ($output -join "`n")
+}
 $keyopts = @('-i',$key,'-o','IdentitiesOnly=yes','-o','PreferredAuthentications=publickey','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no')
 $target = "root@$ip"
+if (Get-HostPinItem) { Use-HostPin }
+$probe = Get-HostKeyProbe
+if ($probe -cmatch 'REVOKED HOST KEY DETECTED') { Stop-Install 'Ключ сервера отозван. Не продолжайте подключение; обратитесь к провайдеру.' }
+elseif ($probe -cmatch 'REMOTE HOST IDENTIFICATION HAS CHANGED') { Recover-HostKey; Use-HostPin }
+$common = $commonBase + $hostOpts + @('-o',"StrictHostKeyChecking=$hostPolicy")
 $connected = $false
 if (!$new) {
     Write-Host 'Проверяем существующий ключ. Если ранее установили пароль для ключа, введите его при запросе.'
@@ -83,7 +136,7 @@ if (!$new) {
     $connected = ($LASTEXITCODE -eq 0)
 }
 if (!$connected) {
-    Write-Host 'Если SSH сообщает о смене ключа сервера, остановитесь. Не обходите предупреждение.'
+    Write-Host 'Если SSH сообщает о смене ключа сервера, остановитесь и запустите установщик заново для проверки отпечатка.'
     Write-Host 'Публичный ключ (его можно передать только вашему провайдеру):'
     Write-Host $pub
     try { Set-Clipboard -Value $pub; Write-Host 'Ключ скопирован.' } catch { Write-Host 'Скопируйте строку ключа вручную.' }
@@ -124,7 +177,7 @@ $verifySeen = $false
 $browserCodex = $false
 $browserGithub = $false
 $retryCount = 0
-$common = @('-F','none','-p','22','-o','StrictHostKeyChecking=yes','-o','ForwardAgent=no','-o','ControlMaster=no','-o','ControlPath=none','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+$common = $commonBase + $hostOpts + @('-o','StrictHostKeyChecking=yes')
 function Save-Diagnostic([int]$Code) {
     $file = Join-Path $HOME 'business-studio-diagnostic.txt'
     $lines = @("client_exit=$Code")
