@@ -24,10 +24,22 @@ if [[ -f $state/install-last-error ]] && read -r es ec cmd extra < "$state/insta
     fi ;;
   esac
 fi
+error_reason=unknown
+case "$error_stage:$error_step:$error_code" in
+  github-install:github-apply:21) error_reason=github_repo_update_failed ;;
+  github-install:github-apply:22) error_reason=github_cli_version_unavailable ;;
+  github-install:github-apply:23) error_reason=github_cli_existing_version_unconfirmed ;;
+  github-install:github-apply:24) error_reason=github_cli_install_failed ;;
+  github-install:github-apply:25) error_reason=github_cli_package_mismatch ;;
+  github-install:github-apply:26) error_reason=github_cli_signing_key_invalid ;;
+  github-install:github-apply:27) error_reason=github_cli_signing_key_download_failed ;;
+  github-install:github-apply:28) error_reason=github_cli_dependencies_failed ;;
+esac
 status=$(systemctl show business-studio-rc2-session.service -p ActiveState --value 2>/dev/null || true)
 case "$status" in active|activating|deactivating|inactive|failed) ;; *) status=unknown ;; esac
 printf 'Business Studio RC2 diagnostic\ncommit=%s\nstage=%s\nworker_exit=%s\nsession_service=%s\n' "$sha" "$stage" "$rc" "$status"
 printf 'last_error_stage=%s\nlast_error_code=%s\nlast_error_step=%s\n' "$error_stage" "$error_code" "$error_step"
+printf 'last_error_reason=%s\n' "$error_reason"
 for command in git tmux node docker gh caddy; do
   if command -v "$command" >/dev/null; then printf '%s=present\n' "$command"; else printf '%s=not-in-system-path\n' "$command"; fi
 done

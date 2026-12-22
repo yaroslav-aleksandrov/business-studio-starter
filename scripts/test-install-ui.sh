@@ -5,6 +5,7 @@ base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$base/scripts/install-ui.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"
 cat > "$tmp/setup.sh" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
@@ -41,6 +42,12 @@ rc=0
 MOCK_RC=37 run_install_step 1 "$tmp" --status > "$tmp/out" 2> "$tmp/err" || rc=$?
 [[ $rc == 37 && $last_step == status && ! -s $tmp/err ]]
 if grep -q TECHNICAL "$tmp/out"; then echo "FAIL technical stdout on error"; exit 1; fi
+rc=0
+MOCK_RC=22 run_install_step 1 "$tmp" --github-apply > "$tmp/out" 2> "$tmp/err" || rc=$?
+[[ $rc == 22 && $last_step == github-apply ]]
+grep -qx TECHNICAL_STDOUT "$tmp/err"
+grep -qx TECHNICAL_STDERR "$tmp/err"
+[[ -z $(find "$tmp" -name 'business-studio-step.*' -print) ]]
 run_install_step 0 "$tmp" --security-check > "$tmp/out" 2> "$tmp/err"
 grep -qx TECHNICAL_STDOUT "$tmp/out"
 grep -qx TECHNICAL_STDERR "$tmp/err"

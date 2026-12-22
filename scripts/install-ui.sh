@@ -29,10 +29,21 @@ run_install_step() {
           --https-apply) echo 'Настраиваем защищённый адрес. Это может занять несколько минут.' ;;
           --status) echo 'Проверяем, что всё работает.' ;;
         esac
-        # These exact commands do not ask questions in managed mode. Stdin
-        # remains a terminal (HTTPS checks it). Never record raw output,
-        # especially after authentication.
-        bash "$base/setup.sh" "$arg" 9>&- >/dev/null 2>&1
+        # Only audited pre-auth installation steps may expose a short failure
+        # excerpt. No interactive or authenticated output is captured.
+        case "$arg" in
+          --system-apply|--runtime-apply|--rootless-apply|--github-apply)
+            output=$(mktemp "${TMPDIR:-/run}/business-studio-step.XXXXXXXX") || return 1
+            bash "$base/setup.sh" "$arg" 9>&- >"$output" 2>&1 || rc=$?
+            if (( rc != 0 )); then
+              printf '%s\n' 'Причина ошибки (для поддержки):' >&2
+              tail -n 12 "$output" >&2
+            fi
+            rm -f -- "$output"
+            return "$rc"
+            ;;
+          *) bash "$base/setup.sh" "$arg" 9>&- >/dev/null 2>&1 ;;
+        esac
         ;;
       *)
         # Auth, device codes, Git identity questions and the final password
