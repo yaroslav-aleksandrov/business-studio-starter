@@ -30,7 +30,7 @@ if [[ -n ${TMUX:-} && $managed == 1 ]]; then
 else
   flock -n 9 || die 'Другой единый установщик уже запущен.'
 fi
-# Persist only stage + numeric exit status, never shell commands or output.
+# Persist stage, numeric exit status and the fixed operation identifier; never shell commands or output.
 record_error() {
   local rc=$1 temp
   temp=$(mktemp "$state/.error.XXXXXXXX") || return 0

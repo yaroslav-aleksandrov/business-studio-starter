@@ -25,7 +25,7 @@ MOCK
 for step in system-apply security-check security-apply-key-verified runtime-apply rootless-apply github-apply github-connect methodology-apply hapi-local-apply hapi-defaults-check https-apply status codex-status; do
   run_install_step 1 "$tmp" "--$step" > "$tmp/out" 2> "$tmp/err"
   [[ $last_step == "$step" ]]
-  ! grep -q TECHNICAL "$tmp/out"
+  if grep -q TECHNICAL "$tmp/out"; then echo "FAIL technical stdout at $step"; exit 1; fi
   [[ ! -s $tmp/err ]]
 done
 for step in system-check github-status; do
@@ -40,7 +40,7 @@ done
 rc=0
 MOCK_RC=37 run_install_step 1 "$tmp" --status > "$tmp/out" 2> "$tmp/err" || rc=$?
 [[ $rc == 37 && $last_step == status && ! -s $tmp/err ]]
-! grep -q TECHNICAL "$tmp/out"
+if grep -q TECHNICAL "$tmp/out"; then echo "FAIL technical stdout on error"; exit 1; fi
 run_install_step 0 "$tmp" --security-check > "$tmp/out" 2> "$tmp/err"
 grep -qx TECHNICAL_STDOUT "$tmp/out"
 grep -qx TECHNICAL_STDERR "$tmp/err"
