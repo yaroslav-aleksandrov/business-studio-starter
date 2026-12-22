@@ -76,13 +76,13 @@ chmod 600 /root/.ssh/authorized_keys
 chown root:root /root/.ssh /root/.ssh/authorized_keys
 ```
 
-До выполнения команд после whoami убедиться, что он возвращает root, а /root/.ssh и authorized_keys не являются символическими ссылками. В новой строке файла /root/.ssh/authorized_keys добавить публичный ключ, сохранив другие строки. Можно использовать nano /root/.ssh/authorized_keys (Ctrl+O, Enter, Ctrl+X), либо следующую команду bash: после запуска вставить одну строку публичного ключа и нажать Enter.
+До выполнения команд после whoami убедиться, что он возвращает root, а /root/.ssh и authorized_keys не являются символическими ссылками. В новой строке файла /root/.ssh/authorized_keys добавить публичный ключ, сохранив другие строки. Перед добавляемым ключом нужен перенос строки, даже если исходный файл не заканчивается им. Можно использовать nano /root/.ssh/authorized_keys (Ctrl+O, Enter, Ctrl+X), либо следующую команду bash: после запуска вставить одну строку публичного ключа и нажать Enter.
 
 ```bash
 IFS= read -r pub
 if [[ $pub == ssh-ed25519\ * ]] && printf '%s\n' "$pub" | ssh-keygen -lf /dev/stdin >/dev/null; then
   grep -Fxq -- "$pub" /root/.ssh/authorized_keys ||
-    printf '%s\n' "$pub" >> /root/.ssh/authorized_keys
+    printf '\n%s\n' "$pub" >> /root/.ssh/authorized_keys
 else
   echo "Некорректный публичный ключ; файл не изменён"
 fi

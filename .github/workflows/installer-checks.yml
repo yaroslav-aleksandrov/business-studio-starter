@@ -33,6 +33,7 @@ jobs:
           bash scripts/test-install-ui.sh
           python3 scripts/test-rc2-client.py
           python3 scripts/test-rc2-hostkey.py
+          python3 scripts/test-rc2-authorized-keys.py
           python3 scripts/test-address.py
           bash scripts/test-address-rollback.sh
       - name: RC2 isolated transient systemd service recovery
