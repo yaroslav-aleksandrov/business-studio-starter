@@ -10,9 +10,15 @@ exec runuser --pty -u developer -- env -i HOME=/home/developer USER=developer LO
 set -Eeuo pipefail
 umask 077
 if git config --global --get user.name >/dev/null || git config --global --get user.email >/dev/null; then
-  echo "Уже есть глобальная настройка автора. Не перезаписываем."
-  git var GIT_AUTHOR_IDENT
-  git var GIT_COMMITTER_IDENT
+  if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
+    git var GIT_AUTHOR_IDENT >/dev/null
+    git var GIT_COMMITTER_IDENT >/dev/null
+    echo "Автор кода уже настроен."
+  else
+    echo "Уже есть глобальная настройка автора. Не перезаписываем."
+    git var GIT_AUTHOR_IDENT
+    git var GIT_COMMITTER_IDENT
+  fi
   exit
 fi
 name=""
@@ -25,7 +31,7 @@ if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
       name=$login
       if [[ $created =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T && $created > "2017-07-18T23:59:59Z" ]]; then
         email="$github_id+$login@users.noreply.github.com"
-        printf "Имя для сохранения кода и закрытый адрес GitHub определены автоматически: %s\n" "$name"
+        # The owner has already confirmed this account at GitHub login.
       fi
     fi
   fi
@@ -43,7 +49,13 @@ fi
 [[ $email =~ ^([0-9]+\+)?[[:alnum:]-]+@users\.noreply\.github\.com$ ]] || { echo "Нужен адрес GitHub noreply." >&2; exit 1; }
 git config --global user.name "$name"
 git config --global user.email "$email"
-git var GIT_AUTHOR_IDENT
-git var GIT_COMMITTER_IDENT
-echo "Глобальная идентификация Git настроена. Существующие коммиты и настройки проектов не изменены."
+if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
+  git var GIT_AUTHOR_IDENT >/dev/null
+  git var GIT_COMMITTER_IDENT >/dev/null
+  echo "Автор кода настроен."
+else
+  git var GIT_AUTHOR_IDENT
+  git var GIT_COMMITTER_IDENT
+  echo "Глобальная идентификация Git настроена. Существующие коммиты и настройки проектов не изменены."
+fi
 '

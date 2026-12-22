@@ -33,7 +33,7 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
             'if [[ "$*" == *"PreferredAuthentications=none"* ]]; then exit 255; fi\n'
             'if [[ "$*" == *"id -u | grep"* ]]; then exit 0; fi\n'
             'if [[ "$*" == *"--address-info"* ]]; then echo "$MOCK_ADDRESS"; exit 0; fi\n'
-            'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; echo "UNEXPECTED_SYNTHETIC_SECRET"; exit 0; fi\n'
+            'if [[ "$*" == *"--install-report"* ]]; then echo "stage=runtime"; echo "last_error_step=runtime-apply"; echo "last_error_step=UNEXPECTED_SYNTHETIC_SECRET"; echo "UNEXPECTED_SYNTHETIC_SECRET"; exit 0; fi\n'
             '[[ "$*" == *"StrictHostKeyChecking=yes"* ]] || exit 99\n'
             'n=$(cat "$MOCK_STATE"); n=$((n+1)); echo "$n" > "$MOCK_STATE"\n'
             'IFS=, read -ra codes <<< "$MOCK_CODES"\n'
@@ -79,7 +79,7 @@ def scenario(codes, expected, require_report=False, remembered=False, expected_u
                 assert opened.read_text().splitlines() == [str(home / "business-studio-diagnostic.txt")]
             if require_report:
                 report = (home / "business-studio-diagnostic.txt").read_text()
-                assert "client_exit=255" in report and "stage=runtime" in report
+                assert "client_exit=255" in report and "stage=runtime" in report and "last_error_step=runtime-apply" in report
                 assert "UNEXPECTED_SYNTHETIC_SECRET" not in report
             else:
                 assert not (home / "business-studio-diagnostic.txt").exists()

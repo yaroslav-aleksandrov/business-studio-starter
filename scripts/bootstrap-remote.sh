@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ASCII-only bootstrap, embedded verbatim as Base64 in both client launchers.
+# Bootstrap embedded verbatim as Base64 in both client launchers (UTF-8).
 # Using a script file descriptor preserves the interactive SSH input.
 set -Eeuo pipefail
 umask 077
@@ -72,8 +72,7 @@ if [[ ! -e /var/lib/business-studio/install-progress ]]; then
   available=$(df -Pk / | awk 'NR==2 {print $4}')
   [[ $available =~ ^[0-9]+$ && $available -ge 5242880 ]] ||
     { echo 'At least 5 GiB free disk space is required.'; exit 1; }
-  printf 'Server: Ubuntu 24.04 x86-64; CPUs: %s; available disk: %s KiB\n' "$(nproc)" "$available"
-  if [[ -r /proc/meminfo ]]; then awk '/^MemTotal:/ {print "RAM: " int($2/1024) " MiB"}' /proc/meminfo; fi
+  printf '%s\n' 'Проверка Ubuntu и свободного места пройдена.'
 fi
 # The first APT transaction also survives loss of its SSH client.
 deps_unit=business-studio-rc2-bootstrap-deps.service
@@ -91,7 +90,7 @@ deps_ready() {
   done
 }
 if deps_busy; then
-  echo 'Existing prerequisite installation is still running; reconnecting...'
+  echo 'Подготовка сервера ещё выполняется. Подождите.'
   for ((i=0;i<300;i++)); do
     deps_busy || break
     sleep 2
@@ -99,12 +98,12 @@ if deps_busy; then
   if deps_busy; then exit 78; fi
 fi
 if ! deps_ready; then
-  echo 'Preparing the persistent installation session...'
+  echo 'Подготавливаем сервер. Это может занять несколько минут.'
   # systemd owns the APT process, even if the SSH client or this waiter dies.
   # The bootstrap flock is not inherited by the transient service or waiter.
   systemd-run --quiet --wait --collect --unit="$deps_unit" --property=Type=exec \
     --property=KillMode=control-group \
-    /bin/bash -euc 'export DEBIAN_FRONTEND=noninteractive; apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update </dev/null; if [[ $1 == change ]]; then plan=$(apt-get -s --no-remove --no-upgrade install git tmux python3 </dev/null); if grep -Eq "^Inst [^ ]+ \[|^Remv " <<< "$plan"; then echo "Prerequisites would update existing packages; maintenance stopped."; exit 1; fi; fi; apt-get -o DPkg::Lock::Timeout=300 -y --no-remove --no-upgrade install git tmux python3 </dev/null' bash "$mode" 7>&- ||
+    /bin/bash -euc 'export DEBIAN_FRONTEND=noninteractive; apt-get -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update </dev/null; if [[ $1 == change ]]; then plan=$(apt-get -s --no-remove --no-upgrade install git tmux python3 </dev/null); if grep -Eq "^Inst [^ ]+ \[|^Remv " <<< "$plan"; then echo "Prerequisites would update existing packages; maintenance stopped."; exit 1; fi; fi; apt-get -o DPkg::Lock::Timeout=300 -y --no-remove --no-upgrade install git tmux python3 </dev/null' bash "$mode" 7>&- >/dev/null 2>&1 ||
       { echo 'Prerequisite installation failed; repeat the same launcher after checking connectivity.'; exit 1; }
   deps_ready || { echo 'Git or tmux not configured.'; exit 1; }
 fi
@@ -113,7 +112,8 @@ if [[ ! -e $checkout && ! -L $checkout ]]; then
     { echo 'Pending address transaction; original maintenance checkout is missing. Do not overwrite it.'; exit 1; }
   tmp=$(mktemp -d /root/.studio-bootstrap.XXXXXXXX)
   trap 'rm -rf -- "$tmp"' EXIT
-  timeout 180s git clone --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"
+  echo 'Скачиваем установщик Business Studio.'
+  timeout 180s git clone --quiet --branch release/rootless-installer-rc2 --single-branch https://github.com/yaroslav-aleksandrov/business-studio-starter.git "$tmp/repo"
   mv -T "$tmp/repo" "$checkout"
   rmdir "$tmp"
   trap - EXIT

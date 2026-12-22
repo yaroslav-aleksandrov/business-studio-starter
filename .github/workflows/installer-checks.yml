@@ -30,6 +30,7 @@ jobs:
           command -v tmux >/dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
           bash scripts/test-rc2.sh
           python3 scripts/test-rc2-tmux.py
+          bash scripts/test-install-ui.sh
           python3 scripts/test-rc2-client.py
           python3 scripts/test-rc2-hostkey.py
           python3 scripts/test-address.py

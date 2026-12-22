@@ -37,7 +37,7 @@ update_checkout() {
   [[ $next != "$current" ]] || return 0
   [[ $(git show "$next:installer-protocol" 2>/dev/null || true) == rc2-1 ]] &&
     git merge-base --is-ancestor HEAD "$next" || return 2
-  git -c core.hooksPath=/dev/null merge --ff-only "$next" || return 2
+  git -c core.hooksPath=/dev/null merge --quiet --ff-only "$next" || return 2
   echo 'Совместимые исправления установщика получены.'
 }
 

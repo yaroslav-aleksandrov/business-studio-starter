@@ -16,6 +16,7 @@ managed=$BUSINESS_STUDIO_MANAGED
 [[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] || die 'Нужна Ubuntu 24.04 x86-64.'
 [[ -n ${SSH_CONNECTION:-} && ${SSH_CONNECTION##* } == 22 ]] || die 'Ожидается SSH-сеанс root на порту 22.'
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+source "$base/scripts/install-ui.sh"
 state=/var/lib/business-studio
 progress="$state/install-progress"
 bootfile="$state/install-before-reboot"
@@ -33,11 +34,21 @@ fi
 record_error() {
   local rc=$1 temp
   temp=$(mktemp "$state/.error.XXXXXXXX") || return 0
-  printf '%s %s\n' "${stage:-preparation}" "$rc" > "$temp"
+  printf '%s %s %s\n' "${stage:-preparation}" "$rc" "${last_step:-unknown}" > "$temp"
   mv -T -- "$temp" "$state/install-last-error"
 }
 rm -f -- "$state/install-last-error"
-trap 'rc=$?; record_error "$rc" || true; printf "\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n" "${stage:-подготовка}" "$rc" >&2; exit 1' ERR
+install_failed() {
+  local rc=$1
+  record_error "$rc" || true
+  if [[ $managed == 1 ]]; then
+    printf '\nНе удалось завершить этап «%s». Прогресс сохранён. Передайте диагностический файл службе поддержки или повторите запуск после устранения причины.\n' "${label:-Подготовка сервера}" >&2
+  else
+    printf '\nУстановка остановлена. Этап: %s; код ошибки: %s. Контрольная точка сохранена. Устраните причину ошибки перед повторным запуском --install.\n' "${stage:-подготовка}" "$rc" >&2
+  fi
+  exit 1
+}
+trap 'install_failed "$?"' ERR
 
 confirm() {
   local reply
@@ -57,22 +68,7 @@ save() {
   printf '%s\n' "$value" > "$temp"
   mv -T -- "$temp" "$file"
 }
-step() {
-  # Quiet only non-interactive dependency installation. Do not capture any
-  # authorizations, device codes, PAT, HAPI passwords, or terminal transcript.
-  case "$1" in
-    --system-apply|--runtime-apply|--rootless-apply|--github-apply)
-      local output rc=0
-      output=$(mktemp /run/business-studio-step.XXXXXXXX)
-      printf '%s\n' 'Выполняется настройка; технический вывод будет показан при ошибке.'
-      bash "$base/setup.sh" "$1" 9>&- >"$output" 2>&1 || rc=$?
-      if ((rc != 0)); then tail -n 30 "$output" >&2; fi
-      rm -f -- "$output"
-      return "$rc"
-      ;;
-    *) bash "$base/setup.sh" "$1" 9>&- ;;
-  esac
-}
+step() { run_install_step "$managed" "$base" "$1"; }
 advance() { save "$progress" "$1"; }
 browser_handoff() {
   local marker="$state/install-browser-$1" code=$2
@@ -97,17 +93,21 @@ if [[ ! -e $progress ]]; then
   if id developer >/dev/null 2>&1 || [[ -e /home/developer || -e $state/developer-created || -e /opt/business-node || -e /etc/caddy/Caddyfile ]] || command -v caddy >/dev/null || command -v docker >/dev/null || command -v dockerd >/dev/null || [[ -n $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]; then
     die 'Обнаружена существующая среда. --install только для нового выделенного VPS; используйте отдельные этапы для обслуживания.'
   fi
+  if [[ $managed == 1 ]]; then echo "Проверяем сервер перед установкой."; fi
   step --system-check
+  last_step=preflight
   bash "$base/scripts/preflight.sh" 9>&-
   if [[ $managed == 0 ]]; then
     confirm 'Это новый выделенный VPS, нужные данные сохранены, этап 0 (независимый SSH-вход root только по ключу) пройден и аварийная консоль провайдера доступна?'
   else
-    printf '%s\n' 'Локальная программа уже получила ваше подтверждение и проверила вход по ключу.'
+    printf '%s\n' 'Подключение проверено. Начинаем установку.'
   fi
   advance system
 fi
 
+previous_label=""
 while true; do
+  last_step=unknown
   stage=$(cat "$progress")
   case "$stage" in
     system|reboot) label='1/8 — Обновление системы';;
@@ -121,7 +121,12 @@ while true; do
     complete) label='Готово';;
     *) label='Неизвестный этап';;
   esac
-  printf '\n=== Business Studio: %s (%s) ===\n' "$label" "$stage"
+  if [[ $managed == 0 ]]; then
+    printf '\n=== Business Studio: %s (%s) ===\n' "$label" "$stage"
+  elif [[ $label != "$previous_label" ]]; then
+    printf '\n%s\n' "$label"
+  fi
+  previous_label=$label
   case "$stage" in
     system)
       step --system-apply
@@ -134,7 +139,7 @@ while true; do
         if [[ $managed == 1 ]]; then
           # Exit code 75 means reboot scheduled; the local launcher reconnects.
           if ! systemctl is-active --quiet business-studio-install-reboot.timer; then
-            systemd-run --unit=business-studio-install-reboot --on-active=10s --timer-property=AccuracySec=1s /usr/bin/systemctl reboot
+            systemd-run --quiet --unit=business-studio-install-reboot --on-active=10s --timer-property=AccuracySec=1s /usr/bin/systemctl reboot
           fi
           printf '%s\n' 'Системный этап завершён. Сервер перезагрузится; программа на вашем компьютере продолжит установку.'
           exit 75
@@ -190,7 +195,7 @@ while true; do
     github-login)
       if [[ ! -e /home/developer/.config/business-studio/github-token && ! -L /home/developer/.config/business-studio/github-token ]]; then
         browser_handoff github 80
-        printf '%s\n' 'Создайте fine-grained PAT по docs/git-projects.md. Не вставляйте секреты в чат или команды.'
+        if [[ $managed == 0 ]]; then printf '%s\n' 'Создайте fine-grained PAT по docs/git-projects.md. Не вставляйте секреты в чат или команды.'; fi
         step --github-login
       fi
       step --github-status
@@ -225,9 +230,13 @@ while true; do
       advance complete
       ;;
     complete)
-      printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
-      printf '%s\n' 'Установщик RC2: завершение этапов не означает полную приёмку. См. docs/release-rc2.md.'
-      if [[ $managed == 1 ]]; then step --login-info; fi
+      if [[ $managed == 1 ]]; then
+        printf '%s\n' 'Установка завершена. Сохраните адрес и пароль для входа.'
+        step --login-info
+      else
+        printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
+        printf '%s\n' 'Установщик RC2: завершение этапов не означает полную приёмку. См. docs/release-rc2.md.'
+      fi
       exit 0
       ;;
     *) die 'Неизвестная контрольная точка. Не редактируйте её наугад.' ;;

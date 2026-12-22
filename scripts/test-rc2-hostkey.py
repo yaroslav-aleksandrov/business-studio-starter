@@ -116,6 +116,8 @@ exit 0
             if success:
                 assert 'install' in calls
                 assert ('password' in calls) == password
+                if password:
+                    assert 'ssh-ed25519 AAAA business-studio' not in output.decode(errors='replace')
                 if expected_scan:
                     assert calls[1] == 'scan' and pin.read_text() == new
                 elif existing_pin:

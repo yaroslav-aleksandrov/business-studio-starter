@@ -123,7 +123,6 @@ if ! session_exists; then
       mv -T -- "$tmp" "$state/install-requested-host"
     fi
   fi
-  printf 'Версия установщика: %s\n' "$(git rev-parse HEAD)"
   rm -f -- "$run/result"
   # systemd starts a separate cgroup. Neither logout nor a killed SSH client
   # owns this cgroup. The service cleans up its own remaining children on exit.
