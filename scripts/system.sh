@@ -25,7 +25,11 @@ free -h
 printf '\nСлужбы с ошибками (информационно):\n'
 systemctl --failed --no-pager
 if systemctl is-active --quiet systemd-networkd && systemctl is-failed --quiet networking; then
-  printf '%s\n' 'ВНИМАНИЕ: networkd активен, networking.service в ошибке. Конфигурация сети не изменяется. Проверьте доступ к консоли провайдера перед обновлением и перезагрузкой.' >&2
+  if [[ ${BUSINESS_STUDIO_MANAGED:-0} == 1 ]]; then
+    printf '%s\n' 'Предупреждение: обнаружена ошибка сетевой службы. Перед перезагрузкой убедитесь, что аварийная консоль провайдера доступна.' >&2
+  else
+    printf '%s\n' 'ВНИМАНИЕ: networkd активен, networking.service в ошибке. Конфигурация сети не изменяется. Проверьте доступ к консоли провайдера перед обновлением и перезагрузкой.' >&2
+  fi
 fi
 printf '\nПакеты с hold:\n'
 apt-mark showhold

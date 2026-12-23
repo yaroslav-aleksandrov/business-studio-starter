@@ -39,7 +39,8 @@ as_dev cmp -s /home/developer/.agents/autopilot.LICENSE - < "$base/methodology/a
 source "$base/scripts/methodology.sh"
 actual=$(as_dev bash -euc "$(declare -f skill_hash); skill_hash /home/developer/.agents/skills/autopilot")
 [[ $actual == f9ffa608917ca91cc6d74cd984dfe6892386938dd175f33f490be109c822b3c5 ]] || die 'Комплект Autopilot отличается от проверенного.'
-echo 'PASS AGENTS.md v0.6, complete Autopilot tree and license'
+as_dev bash -euc "$(declare -f skill_hash verify_ui_skill); verify_ui_skill /home/developer/.agents/skills/ui-ux-pro-max" || die 'Отсутствует или изменён UI/UX Pro Max либо его лицензия.'
+echo 'PASS AGENTS.md v0.7, Autopilot and UI/UX Pro Max v2.15.0 trees and licenses'
 for unit in docker.service docker.socket containerd.service caddy.service; do
   [[ $(systemctl is-enabled "$unit" 2>/dev/null || true) == masked ]] || die "$unit не замаскирована."
   if systemctl is-active --quiet "$unit"; then die "$unit активна."; fi

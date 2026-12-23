@@ -16,12 +16,33 @@ rules
 cmp "$target" "$base/methodology/AGENTS.md"
 [[ $(stat -c %a "$target") == 600 ]]
 if [[ -n ${2:-} ]]; then
-    # Optional historical AGENTS.md from a local RC1 checkout.
+    # Optional historical AGENTS.md from a previous release.
     cp "$2" "$target"
     rules
     cmp "$target" "$base/methodology/AGENTS.md"
     cmp "$2" "$target".*.bak
+    rules
+    backups=("$target".*.bak)
+    [[ ${#backups[@]} == 1 ]]
+    cmp "$2" "${backups[0]}"
 fi
+# Every released rules blob, including both v0.6 editions.
+# CI checks out only HEAD. Fetch the ancestry of that exact commit for migration tests.
+if [[ $(git -C "$base" rev-parse --is-shallow-repository) == true ]]; then
+  git -C "$base" fetch --no-tags --unshallow origin "$(git -C "$base" rev-parse HEAD)"
+fi
+for revision in 8d256ee 4e14cc1 3962f4d 7956d87 e8a4437 9752683; do
+  git -C "$base" show "$revision:methodology/AGENTS.md" > "$work/previous"
+  (
+    export HOME="$work/$revision"
+    mkdir -p "$HOME/.codex"
+    cp "$work/previous" "$HOME/.codex/AGENTS.md"
+    rules
+    rules
+    cmp "$HOME/.codex/AGENTS.md" "$base/methodology/AGENTS.md"
+    cmp "$work/previous" "$HOME/.codex/AGENTS.md".*.bak
+  )
+done
 printf 'custom\n' > "$target"
 reject rules
 grep -qx custom "$target"
@@ -34,6 +55,39 @@ patch=$base/methodology/autopilot.patch
 reject skill /dev/null
 [[ ! -e $HOME/.agents/skills/autopilot ]]
 skill "$patch"
+ui() { bash -euc "$(declare -f skill_hash verify_ui_skill install_ui_skill); install_ui_skill"; }
+ui_dir=$HOME/.agents/skills/ui-ux-pro-max
+mkdir "$HOME/bin"
+export PATH="$HOME/bin:$PATH"
+cat > "$HOME/bin/curl" <<'STUB'
+#!/bin/bash
+cp "$UI_ARCHIVE" source.tar.gz
+STUB
+chmod +x "$HOME/bin/curl"
+export UI_ARCHIVE=/dev/null
+reject ui
+[[ ! -e $ui_dir ]]
+if [[ -n ${3:-} ]]; then export UI_ARCHIVE=$3; else mv "$HOME/bin/curl" "$HOME/curl"; fi
+ui
+if [[ -e $HOME/curl ]]; then mv "$HOME/curl" "$HOME/bin/curl"; fi
+export UI_ARCHIVE=/dev/null
+ui
+verify_ui_skill "$ui_dir"
+python3 "$ui_dir/scripts/search.py" 'personal finance dashboard' --design-system > "$HOME/design"
+grep -qi 'RECOMMENDED DESIGN SYSTEM' "$HOME/design"
+ui
+for file in LICENSE SKILL.md scripts/search.py; do
+  cp "$ui_dir/$file" "$HOME/original"
+  echo custom >> "$ui_dir/$file"
+  reject ui
+  tail -1 "$ui_dir/$file" | grep -qx custom
+  mv "$HOME/original" "$ui_dir/$file"
+done
+mv "$ui_dir" "$HOME/saved"
+ln -s "$HOME/saved" "$ui_dir"
+reject ui
+[[ -L $ui_dir ]]
+verify_ui_skill "$HOME/saved"
 export GIT_ALLOW_PROTOCOL=''
 skill "$patch"
 dir=$HOME/.agents/skills/autopilot

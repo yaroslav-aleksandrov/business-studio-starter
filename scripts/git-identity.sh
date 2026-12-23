@@ -10,9 +10,15 @@ exec runuser --pty -u developer -- env -i HOME=/home/developer USER=developer LO
 set -Eeuo pipefail
 umask 077
 if git config --global --get user.name >/dev/null || git config --global --get user.email >/dev/null; then
-  echo "Уже есть глобальная настройка автора. Не перезаписываем."
-  git var GIT_AUTHOR_IDENT
-  git var GIT_COMMITTER_IDENT
+  if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
+    git var GIT_AUTHOR_IDENT >/dev/null
+    git var GIT_COMMITTER_IDENT >/dev/null
+    echo "Автор кода уже настроен."
+  else
+    echo "Уже есть глобальная настройка автора. Не перезаписываем."
+    git var GIT_AUTHOR_IDENT
+    git var GIT_COMMITTER_IDENT
+  fi
   exit
 fi
 name=""
@@ -25,25 +31,47 @@ if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
       name=$login
       if [[ $created =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T && $created > "2017-07-18T23:59:59Z" ]]; then
         email="$github_id+$login@users.noreply.github.com"
-        printf "Имя для сохранения кода и закрытый адрес GitHub определены автоматически: %s\n" "$name"
+        # The owner has already confirmed this account at GitHub login.
       fi
     fi
   fi
 fi
 if [[ -z $name ]]; then
-  printf "Имя автора Git [Business Studio]: "
+  printf "%s\n" "Укажите имя, под которым будут сохраняться изменения кода в GitHub. Настоящее имя необязательно."
+  printf "Имя автора (Enter — Business Studio): "
   IFS= read -r name
   name=${name:-Business Studio}
 fi
 [[ $name != *"<"* && $name != *">"* && ! $name =~ [[:cntrl:]] ]] || { echo "Некорректное имя." >&2; exit 1; }
 if [[ -z $email ]]; then
-  printf "Скопируйте ваш GitHub noreply email из https://github.com/settings/emails (для старого аккаунта или если адрес не удалось определить): "
-  IFS= read -r email
+  printf "%s\n" \
+    "Осталось настроить адрес автора изменений кода." \
+    "Чтобы не публиковать вашу личную почту, используем специальный адрес GitHub." \
+    "1. Откройте в браузере: https://github.com/settings/emails" \
+    "2. Найдите раздел Keep my email addresses private (скрывать личную почту)." \
+    "   Если специального адреса не видно, включите эту настройку, если согласны." \
+    "3. Скопируйте свой адрес, заканчивающийся на @users.noreply.github.com." \
+    "   Он выглядит примерно так: 12345678+username@users.noreply.github.com" \
+    "   или username@users.noreply.github.com. Не вводите обычный email или пример." \
+    "4. Вернитесь сюда, вставьте свой адрес и нажмите Enter."
+  while true; do
+    printf "Ваш специальный адрес GitHub (0 — остановить): "
+    IFS= read -r email || { echo "Ввод завершён. Адрес не сохранён." >&2; exit 1; }
+    [[ $email != 0 ]] || { echo "Настройка автора остановлена. Адрес не сохранён." >&2; exit 1; }
+    if [[ $email =~ ^([0-9]+\+)?[[:alnum:]-]+@users\.noreply\.github\.com$ ]]; then break; fi
+    printf "%s\n" "Нужен ваш специальный адрес с окончанием @users.noreply.github.com. Проверьте и попробуйте ещё раз." >&2
+  done
 fi
-[[ $email =~ ^([0-9]+\+)?[[:alnum:]-]+@users\.noreply\.github\.com$ ]] || { echo "Нужен адрес GitHub noreply." >&2; exit 1; }
+[[ $email =~ ^([0-9]+\+)?[[:alnum:]-]+@users\.noreply\.github\.com$ ]] || { echo "Нужен специальный адрес GitHub." >&2; exit 1; }
 git config --global user.name "$name"
 git config --global user.email "$email"
-git var GIT_AUTHOR_IDENT
-git var GIT_COMMITTER_IDENT
-echo "Глобальная идентификация Git настроена. Существующие коммиты и настройки проектов не изменены."
+if [[ $BUSINESS_STUDIO_MANAGED == 1 ]]; then
+  git var GIT_AUTHOR_IDENT >/dev/null
+  git var GIT_COMMITTER_IDENT >/dev/null
+  echo "Автор кода настроен."
+else
+  git var GIT_AUTHOR_IDENT
+  git var GIT_COMMITTER_IDENT
+  echo "Глобальная идентификация Git настроена. Существующие коммиты и настройки проектов не изменены."
+fi
 '
