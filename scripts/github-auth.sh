@@ -15,6 +15,14 @@ esac
 cd /
 args=()
 [[ $1 == --status ]] || args=(--pty)
+# The handoff marker records an attempted browser launch, not a guarantee
+# that the page is visible. On request, show the same fixed URL again.
+browser_attempted=0
+if [[ $1 == --login && ${BUSINESS_STUDIO_MANAGED:-0} == 1 &&
+      ${BUSINESS_STUDIO_BROWSER_HANDOFF:-0} == 1 &&
+      -f /var/lib/business-studio/install-browser-github ]]; then
+  browser_attempted=1
+fi
 exec runuser "${args[@]}" -u developer -- env -i HOME=/home/developer USER=developer LOGNAME=developer PATH=/usr/bin:/bin LANG=C.UTF-8 TERM="${TERM:-dumb}" /bin/bash --noprofile --norc -c '
 set +x
 set -Eeuo pipefail
@@ -27,7 +35,7 @@ check_file() {
   [[ -f $file && ! -L $file && $(stat -c "%u:%a" "$file") == "$(id -u):600" ]] || die "Токен отсутствует или права файла некорректны."
 }
 check_login() {
-  [[ $token =~ ^github_pat_[[:alnum:]_]+$ ]] || die "Ожидается fine-grained PAT."
+  [[ $token =~ ^github_pat_[[:alnum:]_]+$ ]] || die "Нужен секретный ключ GitHub, начинающийся с github_pat_. Это не пароль от аккаунта. Проверьте форму создания ключа."
   login=$(GH_TOKEN="$token" GH_PROMPT_DISABLED=1 /usr/bin/gh api --hostname github.com user --jq .login 2>/dev/null) || die "GitHub не подтвердил авторизацию. Токен не выводится."
   [[ $login =~ ^[[:alnum:]-]+$ ]] || die "Не удалось определить имя аккаунта."
 }
@@ -35,12 +43,50 @@ case "$1" in
   --login)
     [[ -t 0 ]] || die "Нужен интерактивный терминал."
     [[ ! -e $file && ! -L $file ]] || die "Файл токена уже существует. Не перезаписываем; используйте --github-status или --github-rotate."
-    printf "%s\n" "Откройте в браузере: https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=none&contents=write&repository_creation=write" "Базовый срок: No expiration (без срока действия), если разрешено GitHub. При желании выберите ограниченный срок. Проверьте Resource owner, Repository access, Contents — Read and write и Repository creation — Write (если доступно). Если последнее право не подставилось, выберите его вручную. Не выдавайте лишние права."
-    printf "Вставьте fine-grained PAT (ввод скрыт) и нажмите Enter: "
-    IFS= read -rs token
-    printf "\n"
+    form_url="https://github.com/settings/personal-access-tokens/new?name=Business%20Studio&expires_in=none&contents=write&repository_creation=write"
+    printf "%s\n" \
+      "GitHub — облачное хранилище для копий кода ваших приложений." \
+      "Создадим специальный ключ, чтобы Business Studio могла сохранять код без пароля от GitHub." \
+      ""
+    if [[ ${2:-0} == 1 ]]; then
+      printf "%s\n" "1. В браузере должна открыться форма создания нового ключа GitHub. Войдите в свой аккаунт, если потребуется."
+    else
+      printf "%s\n" "1. Откройте форму создания ключа в браузере и войдите в GitHub, если потребуется:" "$form_url"
+    fi
+    printf "%s\n" \
+      "2. Часть полей формы уже заполнена. Проверьте:" \
+      "   Token name — Business Studio (название ключа)." \
+      "   Expiration — срок действия: предложен No expiration (без срока, если разрешено)." \
+      "     Ограниченный срок безопаснее; после его окончания обновите ключ." \
+      "   Resource owner — ваш личный аккаунт GitHub." \
+      "   Repository access — All repositories (все проекты), только если согласны" \
+      "     дать доступ ко всем существующим и будущим проектам этого аккаунта." \
+      "     Если есть важные сторонние проекты, см. ограниченный доступ в инструкции." \
+      "   Permissions (разрешения):" \
+      "     Contents — Read and write (сохранение и чтение кода)." \
+      "     Metadata — Read-only (обычно добавляется автоматически)." \
+      "     Repository creation — Write (создание проектов), если доступно." \
+      "     Если право создания не подставилось, выберите его вручную; если его нет," \
+      "     создавайте проекты в GitHub самостоятельно. Другие права не добавляйте." \
+      "3. Нажмите Generate token (создать ключ) внизу страницы." \
+      "4. GitHub покажет секретный ключ — длинную строку, начинающуюся с github_pat_." \
+      "   Скопируйте и сохраните его в менеджере паролей. Не передавайте никому." \
+      "5. Вернитесь в это окно, вставьте ключ и нажмите Enter." \
+      "   Символы не отображаются — это нормально." \
+      ""
+    while true; do
+      printf "Вставьте ключ GitHub (1 — показать ссылку на форму, 0 — остановить): "
+      IFS= read -rs token
+      printf "\n"
+      case "$token" in
+        1) printf "%s\n" "Откройте в браузере:" "$form_url" ;;
+        0) die "Подключение отменено; ключ не сохранён." ;;
+        "") printf "%s\n" "Ключ не введён. Вставьте его или введите 1, чтобы увидеть ссылку." ;;
+        *) break ;;
+      esac
+    done
     check_login
-    printf "Подключаем личный аккаунт GitHub: %s\nЭто ваш аккаунт? Enter — подтвердить, 0 — отменить: " "$login"
+    printf "GitHub подтвердил ключ. Найден аккаунт: %s\nЭто ваш аккаунт? Enter — подтвердить, 0 — отменить: " "$login"
     IFS= read -r answer
     [[ -z $answer || $answer == 1 ]] || die "Подключение отменено; токен не сохранён."
     [[ ! -L $HOME/.config && ! -L $dir ]] || die "Неожиданная символическая ссылка."
@@ -95,6 +141,10 @@ case "$1" in
     ;;
 esac
 unset token
-printf "GitHub account: %s\n" "$login"
-printf "%s\n" "Fine-grained PAT: authenticated; файл вне проекта, права 600. Репозитории не изменялись."
-' bash "$1"
+if [[ $1 == --login ]]; then
+  printf "%s\n" "Ключ проверен и сохранён на сервере. Продолжаем подключение GitHub."
+else
+  printf "GitHub account: %s\n" "$login"
+  printf "%s\n" "Fine-grained PAT: authenticated; файл вне проекта, права 600. Репозитории не изменялись."
+fi
+' bash "$1" "$browser_attempted"

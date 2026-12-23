@@ -195,7 +195,6 @@ while true; do
     github-login)
       if [[ ! -e /home/developer/.config/business-studio/github-token && ! -L /home/developer/.config/business-studio/github-token ]]; then
         browser_handoff github 80
-        if [[ $managed == 0 ]]; then printf '%s\n' 'Создайте fine-grained PAT по docs/git-projects.md. Не вставляйте секреты в чат или команды.'; fi
         step --github-login
       fi
       step --github-status
