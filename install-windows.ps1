@@ -129,33 +129,58 @@ $probe = Get-HostKeyProbe
 if ($probe -cmatch 'REVOKED HOST KEY DETECTED') { Stop-Install 'Ключ сервера отозван. Не продолжайте подключение; обратитесь к провайдеру.' }
 elseif ($probe -cmatch 'REMOTE HOST IDENTIFICATION HAS CHANGED') { Recover-HostKey; Use-HostPin }
 $common = $commonBase + $hostOpts + @('-o',"StrictHostKeyChecking=$hostPolicy")
+# After any failed credential attempt, require a fresh strict probe before
+# retrying with any other credential. No prompts or credentials in the probe.
+function Confirm-TrustedHost {
+    $probe = Get-HostKeyProbe
+    if ($probe -cmatch 'REMOTE HOST IDENTIFICATION HAS CHANGED|REVOKED HOST KEY DETECTED|Host key verification failed' -or $probe -cnotmatch 'Permission denied') {
+        Stop-Install 'Не удалось подтвердить безопасное подключение. Проверьте адрес, доступность и отпечаток сервера; затем повторите запуск. Установка защиты не начата.'
+    }
+    $script:common = $commonBase + $hostOpts + @('-o','StrictHostKeyChecking=yes')
+}
 $connected = $false
 if (!$new) {
     Write-Host 'Проверяем существующий ключ. Если ранее установили пароль для ключа, введите его при запросе.'
     & $sshExe @common @keyopts -T $target 'id -u | grep -qx 0'
     $connected = ($LASTEXITCODE -eq 0)
+    if (!$connected -and !$ChangeAddress) { Confirm-TrustedHost }
 }
-if (!$connected) {
-    Write-Host 'Если SSH сообщает о смене ключа сервера, остановитесь и запустите установщик заново для проверки отпечатка.'
-    Write-Host '1 — добавлю SSH-ключ в панели провайдера для root.'
-    Write-Host '2 — у меня есть первоначальный пароль root; подключиться автоматически.'
-    Write-Host '0 — остановить.'
-    $reply = Read-Host 'Ваш вариант'
-    if ($reply -eq '1') {
-        Write-Host 'Публичный ключ для панели провайдера:'
-        Write-Host $pub
-        try { Set-Clipboard -Value $pub; Write-Host 'Ключ скопирован.' } catch { Write-Host 'Скопируйте строку ключа вручную.' }
-        $null = Read-Host 'Добавили ключ на этот VPS? Нажмите Enter'
-    }
-    elseif ($reply -eq '2') {
-        Write-Host 'При первом входе сверьте отпечаток сервера по консоли провайдера; подтвердите только свой сервер. Затем введите начальный пароль root.'
+# New installs go straight to the initial password. Keep the explicit
+# choice for maintenance, where password login is normally disabled.
+$manual = $false
+if ($ChangeAddress -and !$connected) {
+    $reply = Read-Host '1 — добавить ключ вручную; 2 — подключиться по паролю root; 0 — остановить'
+    if ($reply -eq '1') { $manual = $true }
+    elseif ($reply -ne '2') { Stop-Install 'Операция остановлена.' }
+}
+while (!$connected) {
+    if (!$manual) {
+        Write-Host 'Подключаемся к серверу. При первом входе сверьте отпечаток по аварийной консоли провайдера и подтвердите только свой сервер.'
+        Write-Host 'Введите первоначальный пароль root от провайдера (символы не отображаются). Если пароля нет, нажмите Enter при запросе пароля.'
         $remote = "set -eu; umask 077; id -u | grep -qx 0; test ! -L /root/.ssh; test ! -L /root/.ssh/authorized_keys; install -d -m 700 /root/.ssh; touch /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys; chown root:root /root/.ssh /root/.ssh/authorized_keys; grep -Fxq '$pub' /root/.ssh/authorized_keys || printf '\n%s\n' '$pub' >> /root/.ssh/authorized_keys"
-        & $sshExe @common -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -tt $target $remote
-        if ($LASTEXITCODE -ne 0) { Stop-Install 'Не удалось установить ключ. Используйте панель или справку.' }
-    } else { Stop-Install 'Установка остановлена.' }
-    Write-Host 'Проверяем вход только по ключу. Сверьте ключ сервера, если это первое подключение.'
+        & $sshExe @common -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 -tt $target $remote
+        if ($LASTEXITCODE -eq 0) {
+            # Successful authentication must have verified the host key.
+            $common = $commonBase + $hostOpts + @('-o','StrictHostKeyChecking=yes')
+            & $sshExe @common @keyopts -T $target 'id -u | grep -qx 0'
+            $connected = ($LASTEXITCODE -eq 0)
+        }
+        if ($connected) { break }
+        # Fallback is allowed only on a reachable, already trusted host.
+        Confirm-TrustedHost
+        Write-Host 'Не удалось подключиться автоматически.'
+        $reply = Read-Host 'Enter — повторить ввод пароля; 1 — добавить ключ вручную; 0 — остановить'
+        if (!$reply) { continue }
+        if ($reply -ne '1') { Stop-Install 'Установка остановлена.' }
+        $manual = $true
+    }
+    Write-Host 'Публичный ключ для панели провайдера:'
+    Write-Host $pub
+    try { Set-Clipboard -Value $pub; Write-Host 'Ключ скопирован.' } catch { Write-Host 'Скопируйте строку ключа вручную.' }
+    $null = Read-Host 'Добавьте ключ для root именно на этот VPS, затем нажмите Enter'
     & $sshExe @common @keyopts -T $target 'id -u | grep -qx 0'
     if ($LASTEXITCODE -ne 0) { Stop-Install 'Вход по ключу не подтверждён. Установка защиты не начата.' }
+    $connected = $true
 }
 function Test-SshPort {
     $tcp = New-Object System.Net.Sockets.TcpClient

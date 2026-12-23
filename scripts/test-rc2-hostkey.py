@@ -49,6 +49,7 @@ cat "$SCAN_FILE"
         (bindir / 'ssh').write_text('''#!/bin/bash
 if [[ "$*" == *PreferredAuthentications=none* ]]; then
   [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *PubkeyAuthentication=no* && "$*" == *PasswordAuthentication=no* && "$*" == *KbdInteractiveAuthentication=no* && "$*" == *BatchMode=yes* ]] || exit 99
+  if grep -qx probe "$MOCK_LOG"; then echo "Permission denied (publickey,password)." >&2; exit 255; fi
   echo probe >> "$MOCK_LOG"
   printf '%s\\n' "$MOCK_PROBE" >&2
   exit 255
@@ -89,8 +90,6 @@ exit 0
         inputs = [IP, '1']
         if selection is not None:
             inputs.append(selection)
-        if password:
-            inputs.append('2')
         os.write(fd, ('\n'.join(inputs) + '\n').encode())
         status = None
         output = b''
