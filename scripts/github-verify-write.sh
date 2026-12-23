@@ -65,7 +65,7 @@ verify_write() (
   # POST once only. No automatic retry on an ambiguous network error.
   meta=$(gh_api --method POST /user/repos -f name="$name" -F private=true -F auto_init=false \
     --jq '[.owner.login,.name,.private,.visibility] | @tsv' 2>/dev/null) ||
-    die 'FAIL: создание не подтверждено. Проверьте Repository creation — Write, доступ ко всем нужным репозиториям и связь. Перед повтором проверьте указанный URL: репозиторий мог быть создан.'
+    die 'FAIL: создание не подтверждено. Проверьте Repository creation — Read and write, доступ ко всем нужным репозиториям и связь. Перед повтором проверьте указанный URL: репозиторий мог быть создан.'
   [[ $meta == "$expected" ]] || die 'FAIL: ответ создания не подтверждает ожидаемого владельца и приватность; отправка запрещена.'
   repo_check
   printf '%s\n' 'PASS: новый приватный репозиторий подтверждён.'

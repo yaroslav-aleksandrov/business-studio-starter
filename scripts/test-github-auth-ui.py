@@ -97,7 +97,8 @@ if [[ $MOCK_STATUS == 0 ]]; then printf '%s\\n' synthetic-owner; else exit 1; fi
             assert token not in transcript, (name, 'secret was echoed')
             assert transcript.count(url) == urls, (name, 'URL visibility', transcript)
             assert 'GitHub — облачное хранилище' in transcript and 'Generate token' in transcript
-            assert 'Repository creation' in transcript and 'All repositories' in transcript
+            assert 'Repository creation — Read and write' in transcript and 'All repositories' in transcript
+            assert 'Add permissions' in transcript
             assert 'существующим и будущим' in transcript
             path = home / '.config/business-studio/github-token'
             assert path.exists() == success, (name, 'unexpected storage')
