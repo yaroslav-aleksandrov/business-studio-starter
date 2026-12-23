@@ -33,6 +33,7 @@ jobs:
           bash scripts/test-install-ui.sh
           bash scripts/test-github-version.sh
           python3 scripts/test-github-auth-ui.py
+          python3 scripts/test-git-identity-ui.py
           python3 scripts/test-rc2-client.py
           python3 scripts/test-rc2-hostkey.py
           python3 scripts/test-rc2-ssh-bootstrap.py
