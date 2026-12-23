@@ -236,6 +236,8 @@ while true; do
         printf '%s\n' 'Установочные этапы завершены. Повторный --install не переустанавливает систему.'
         printf '%s\n' 'Установщик RC2: завершение этапов не означает полную приёмку. См. docs/release-rc2.md.'
       fi
+      printf '\n%s\n%s\n' 'Что дальше? Первые 15 минут в Business Studio — создайте свою первую программу:' \
+        'https://github.com/yaroslav-aleksandrov/business-studio-starter/blob/release/rootless-installer-rc2/docs/first-steps.md'
       exit 0
       ;;
     *) die 'Неизвестная контрольная точка. Не редактируйте её наугад.' ;;

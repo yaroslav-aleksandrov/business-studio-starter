@@ -52,3 +52,26 @@ run_install_step 0 "$tmp" --security-check > "$tmp/out" 2> "$tmp/err"
 grep -qx TECHNICAL_STDOUT "$tmp/out"
 grep -qx TECHNICAL_STDERR "$tmp/err"
 echo 'PASS compact automated stages, warning passthrough, interactive prompts, original exit code, manual diagnostic output'
+
+# Run only the actual completion branch with a fake login-info operation.
+# No installation, server state or secrets are needed to check the final URL.
+complete_case=$(sed -n '/^    complete)$/,/^      ;;$/p' "$base/scripts/install.sh")
+[[ -n $complete_case ]]
+first_steps_url='https://github.com/yaroslav-aleksandrov/business-studio-starter/blob/release/rootless-installer-rc2/docs/first-steps.md'
+for managed in 0 1; do
+  bash -e -c 'managed=$1; step() { [[ $1 == --login-info ]]; }; eval "case complete in $2 esac"' _ "$managed" "$complete_case" > "$tmp/out"
+  [[ $(grep -Fxc "$first_steps_url" "$tmp/out") == 1 ]]
+done
+rc=0
+bash -e -c 'managed=1; step() { return 37; }; eval "case complete in $1 esac"' _ "$complete_case" > "$tmp/out" || rc=$?
+[[ $rc == 37 ]]
+if grep -Fq "$first_steps_url" "$tmp/out"; then echo 'FAIL onboarding link on installation error'; exit 1; fi
+[[ -f "$base/docs/first-steps.md" ]]
+for file in README.md docs/quick-start.md docs/first-app.md; do
+  grep -Fq 'first-steps.md)' "$base/$file"
+done
+for file in studio-start-session.webp studio-new-session.webp; do
+  [[ -s "$base/docs/images/$file" ]]
+  grep -Fq "images/$file)" "$base/docs/first-steps.md"
+done
+echo 'PASS completion link in both modes, no link after login-info failure, onboarding document and illustrations linked'
