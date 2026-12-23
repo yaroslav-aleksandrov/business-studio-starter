@@ -158,7 +158,7 @@ while (!$connected) {
         Write-Host 'Подключаемся к серверу. При первом входе сверьте отпечаток по аварийной консоли провайдера и подтвердите только свой сервер.'
         Write-Host 'Введите первоначальный пароль root от провайдера (символы не отображаются). Если пароля нет, нажмите Enter при запросе пароля.'
         $remote = "set -eu; umask 077; id -u | grep -qx 0; test ! -L /root/.ssh; test ! -L /root/.ssh/authorized_keys; install -d -m 700 /root/.ssh; touch /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys; chown root:root /root/.ssh /root/.ssh/authorized_keys; grep -Fxq '$pub' /root/.ssh/authorized_keys || printf '\n%s\n' '$pub' >> /root/.ssh/authorized_keys"
-        & $sshExe @common -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 -tt $target $remote
+        & $sshExe @common -o PubkeyAuthentication=no -o 'PreferredAuthentications=password,keyboard-interactive' -o NumberOfPasswordPrompts=1 -tt $target $remote
         if ($LASTEXITCODE -eq 0) {
             # Successful authentication must have verified the host key.
             $common = $commonBase + $hostOpts + @('-o','StrictHostKeyChecking=yes')
